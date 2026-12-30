@@ -1,0 +1,77 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+# Archive hashes come from https://github.com/anomalyco/blood/blob/dev/releases/v0.0.28.md
+env:
+  BLOOD_RELEASE: https://github.com/anomalyco/blood/releases/download/v0.0.28
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLOOD_CC: /usr/bin/clang-19
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Clang and Blood
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "$BLOOD_RELEASE/blood-0.0.28-linux-x86_64.tar.gz" -o blood.tar.gz
+          echo '6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  blood.tar.gz' | sha256sum --check -
+          mkdir blood
+          tar -xzf blood.tar.gz -C blood
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - name: Verify, build and test the Linux executable
+        run: |
+          blood --version
+          blood check
+          blood lint
+          blood test
+          ./scripts/build.sh
+          ./dist/BloodTelegramDownloader --version
+          ./dist/BloodTelegramDownloader doctor
+          python3 tests/integration.py
+          clang-19 -std=c11 -Wall -Wextra -Werror -pthread tests/platform_test.c native/platform.c -o "$RUNNER_TEMP/platform_test"
+          "$RUNNER_TEMP/platform_test"
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP blood.zip
+          $root = Join-Path $env:RUNNER_TEMP blood
+          Invoke-WebRequest -Uri "$env:BLOOD_RELEASE/blood-0.0.28-windows-x86_64.zip" -OutFile $archive -MaximumRetryCount 3
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b') {
+              throw 'Blood checksum mismatch.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $root
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value "$root\bin"
+      - name: Verify, build and test the Windows executable
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $env:BLOOD_CC = 'C:\Program Files\LLVM\bin\clang.exe'
+          & $env:BLOOD_CC --version
+          blood --version
+          blood check
+          blood lint
+          blood test
+          ./scripts/build.ps1
+          ./dist/BloodTelegramDownloader.exe --version
+          ./dist/BloodTelegramDownloader.exe doctor
