@@ -1,10 +1,14 @@
 """Linux CLI regression tests. Build first, then run python3 tests/integration.py."""
 
+import base64
 import fcntl
 import json
 import os
 from pathlib import Path
+import pty
+import select
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -17,7 +21,6 @@ PROFILE = {
     "api_id": 12345,
     "api_hash": "0123456789abcdef" * 2,
     "phone": "+15550100000",
-    "key": "A" * 43 + "=",
 }
 
 
@@ -38,6 +41,34 @@ def message(number=42, video=True, can_save=True):
         "@extra": 1,
         "message": {"id": number << 20, "can_be_saved": can_save, "content": content},
     }
+
+
+def interactive(binary, work, command, prompts):
+    """Drive a real terminal, checking that secrets do not echo."""
+    master, slave = pty.openpty()
+    env = {"HOME": str(work), "XDG_DATA_HOME": str(work / "data"), "FAKE_LOGIN": "1"}
+    try:
+        with subprocess.Popen([binary, command], cwd=work, env=env, stdin=slave,
+                              stdout=slave, stderr=slave) as process:
+            transcript = b""
+            try:
+                for prompt, value in prompts:
+                    while prompt not in transcript:
+                        assert select.select([master], [], [], 5)[0], (command, prompt)
+                        transcript += os.read(master, 4096)
+                    os.write(master, value.encode() + b"\n")
+                assert process.wait(timeout=5) == 0
+                while select.select([master], [], [], 0)[0]:
+                    transcript += os.read(master, 4096)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+            for prompt, value in prompts:
+                if prompt != b"API ID":
+                    assert value.encode() not in transcript, prompt
+    finally:
+        os.close(slave)
+        os.close(master)
 
 
 def exercise(work):
@@ -73,7 +104,7 @@ def exercise(work):
             capture_output=True, text=True, timeout=10,
         )
         assert result.returncode == code, (args, result.returncode, result.stderr)
-        for secret in ("api_hash", "phone", "key"):
+        for secret in ("api_hash", "phone"):
             assert PROFILE[secret] not in result.stdout + result.stderr
         if output is not None:
             assert result.stdout == f"{output}\n", result.stdout
@@ -88,8 +119,20 @@ def exercise(work):
     run(5, "download", LINK, "missing-folder")
     run(3, *download)
     cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    profile.touch(mode=0o600)
-    profile.write_text(json.dumps(PROFILE))
+    run(130, "configure")  # Redirected input is not a terminal.
+    interactive(binary, work, "configure", [
+        (b"API ID", str(PROFILE["api_id"])), (b"API hash", PROFILE["api_hash"]),
+        (b"Phone number", PROFILE["phone"]),
+    ])
+    saved = json.loads(profile.read_text())
+    assert {k: saved[k] for k in PROFILE} == PROFILE
+    assert len(base64.b64decode(saved["key"], validate=True)) == 32
+    assert stat.S_IMODE(profile.stat().st_mode) == 0o600
+    interactive(binary, work, "login", [
+        (b"Email address", "test@example.invalid"), (b"Email verification code", "654321"),
+        (b"Telegram verification code", "123456"), (b"Two-step verification password", 'fake"pass'),
+    ])
+    assert json.loads(profile.read_text()) == saved
     cache.write_bytes(DATA)
 
     # The Linux account lease is an exclusive lock on its directory.

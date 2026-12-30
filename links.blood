@@ -4,6 +4,7 @@ namespace downloader
 /// "single" prevents Telegram from selecting a different item in an album.
 @derive(Eq, Show)
 pub struct Post {
+    original: str
     url: str
     message: u64
 }
@@ -60,5 +61,5 @@ pub fn parse_post(input: str) -> Option<Post> {
     if parts.len() == base + 2 && positive(parts[base], 2147483647) == 0 { return .None }
     let message = positive(parts[parts.len() - 1], 2147483647)
     if message == 0 { return .None }
-    .Some(Post { url: "https://t.me/$channel/$message?single", message })
+    .Some(Post { original: text, url: "https://t.me/$channel/$message?single", message })
 }

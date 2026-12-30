@@ -1,7 +1,7 @@
 namespace downloader
 
 priv fn sample_job(overwrite: bool) -> Job {
-    Job.new(Post { url: "https://t.me/example/42?single", message: 42 }, "videos", overwrite)
+    Job.new(Post { original: "https://t.me/example/42", url: "https://t.me/example/42?single", message: 42 }, "videos", overwrite)
 }
 
 test "three concurrent jobs, FIFO release and new-row retry" {

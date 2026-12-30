@@ -74,9 +74,14 @@ void btd_notice(const char *message) {
     free(text);
 }
 
+static void refresh_selected(void);
+
+// 0 idle, 1 queue active (additional jobs welcome), 2 account dialog.
 void btd_busy(int active) {
     if (active == busy) return;
     busy = active;
+    EnableWindow(control(ADD), busy != 2);
+    refresh_selected();
     for (int id = SETUP; id <= FORGET; ++id) EnableWindow(control(id), !busy);
 }
 
@@ -159,7 +164,7 @@ int btd_selected(void) {
 static void refresh_selected(void) {
     Row *row = selected();
     EnableWindow(control(CANCEL_JOB), row && row->cancel);
-    EnableWindow(control(RETRY), row && row->retry);
+    EnableWindow(control(RETRY), busy != 2 && row && row->retry);
     SetWindowTextW(control(DETAILS), row ? row->details : L"");
 }
 
@@ -390,7 +395,7 @@ static LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (IsWindowEnabled(h)) tray_click(lp);
         return 0;
     case WM_CLOSE:
-        if (busy) tray(1);
+        if (busy == 1) tray(1);
         else action = EXIT_APP;
         return 0;
     }
@@ -474,7 +479,7 @@ int btd_poll(int active) {
     // has consumed them. Bound the work so a stream of input cannot starve TDLib.
     for (int i = 0; i < 64 && !action && PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE); ++i) {
         if (msg.message == WM_QUIT) action = EXIT_APP;
-        else if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
+        else if (busy != 2 && msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
                  (msg.hwnd == control(LINK) || msg.hwnd == control(FOLDER))) action = ADD;
         else if (!IsDialogMessageW(window, &msg)) {
             TranslateMessage(&msg);

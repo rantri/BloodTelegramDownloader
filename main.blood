@@ -50,6 +50,7 @@ priv fn account(action: str, gui: bool) -> u8 needs { Native, Window, std.sys.St
             rc.to_u8()
         },
     }
+    if code == 131 { return 131 }
     if code != 0 && !(action == "configure" && (code == 2 || code == 3)) { tell(gui, explain(code)) }
     if code == 9 { 1 } else { code }
 }
@@ -156,9 +157,9 @@ priv fn desktop() -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Clock, st
         if action == 7 || Native.interrupted() != 0 { return 0 }
         if action == 0 { std.sys.Clock.sleep(std.time.millis(20)); continue }
         if action >= 4 && action <= 6 {
-            Window.busy(1)
+            Window.busy(2)
             let command = match action { 4 => "configure", 5 => "login", _ => "logout" }
-            let _ = account(command, true)
+            if account(command, true) == 131 { return 0 }
             Window.busy(0)
         } else {
             queue_action(mut jobs, action)

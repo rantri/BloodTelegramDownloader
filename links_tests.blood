@@ -2,11 +2,11 @@ namespace downloader
 
 test "canonicalize direct public, private, and topic post links" {
     for link in ["https://t.me/c/9000000001/42", "https://t.me/c/9000000001/7/42?single"] {
-        assert parse_post(link) == .Some(Post { url: "https://t.me/c/9000000001/42?single", message: 42 })
+        assert parse_post(link) == .Some(Post { original: link.trim(), url: "https://t.me/c/9000000001/42?single", message: 42 })
     }
     for link in ["https://t.me/public_channel/42", " https://telegram.me/public_channel/7/42?t=10 ",
         "HTTPS://T.ME:443/public_channel/42?single&t=8"] {
-        assert parse_post(link) == .Some(Post { url: "https://t.me/public_channel/42?single", message: 42 })
+        assert parse_post(link) == .Some(Post { original: link.trim(), url: "https://t.me/public_channel/42?single", message: 42 })
     }
 }
 

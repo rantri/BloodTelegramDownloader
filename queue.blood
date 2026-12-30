@@ -229,7 +229,7 @@ priv fn update_rows(mut jobs: Vec<Job>, gui: bool, online: bool) needs { Native,
         let amount = if size == 0 { "" } else { "${bytes * 100 / size}%  $bytes / $size bytes" }
         if gui {
             provide { std.mem.Arena } {
-                let url = std.ffi.CStr.from_str(jobs[i].post.url) ?? c""
+                let url = std.ffi.CStr.from_str(jobs[i].post.original) ?? c""
                 let path = std.ffi.CStr.from_str(jobs[i].path()) ?? c""
                 let state = std.ffi.CStr.from_str(status) ?? c""
                 let progress_text = std.ffi.CStr.from_str(amount) ?? c""

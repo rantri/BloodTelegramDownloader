@@ -18,11 +18,31 @@ const char *td_json_client_execute(void *client, const char *request) {
     return "{\"@type\":\"ok\"}";
 }
 
+static const char *auth_update(const char *state) {
+    static char body[256];
+    snprintf(body, sizeof(body), "{\"@type\":\"updateAuthorizationState\","
+             "\"authorization_state\":{\"@type\":\"authorizationState%s\"}}", state);
+    return body;
+}
+
 void td_json_client_send(void *client, const char *request) {
     (void)client;
     if (strstr(request, "\"setTdlibParameters\"")) {
-        pending = "{\"@type\":\"updateAuthorizationState\","
-                  "\"authorization_state\":{\"@type\":\"authorizationStateReady\"}}";
+        pending = auth_update(getenv("FAKE_LOGIN") ? "WaitPhoneNumber" : "Ready");
+        return;
+    }
+    if (getenv("FAKE_LOGIN")) {
+        if (strstr(request, "\"setAuthenticationPhoneNumber\"") && strstr(request, "\"+15550100000\""))
+            pending = auth_update("WaitEmailAddress");
+        else if (strstr(request, "\"setAuthenticationEmailAddress\"") && strstr(request, "example.invalid"))
+            pending = auth_update("WaitEmailCode");
+        else if (strstr(request, "\"checkAuthenticationEmailCode\"") && strstr(request, "\"654321\""))
+            pending = auth_update("WaitCode");
+        else if (strstr(request, "\"checkAuthenticationCode\"") && strstr(request, "\"123456\""))
+            pending = auth_update("WaitPassword");
+        else if (strstr(request, "\"checkAuthenticationPassword\"") && strstr(request, "fake\\\"pass"))
+            pending = auth_update("Ready");
+        else abort();
         return;
     }
     int lookup = strstr(request, "\"getMessageLinkInfo\"") != NULL;

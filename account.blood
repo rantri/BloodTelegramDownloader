@@ -145,7 +145,8 @@ pub fn login(gui: bool) -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Clo
     defer Native.close()
     let since = std.sys.Clock.now()
     while std.sys.Clock.now() - since < 90000000000 {
-        if Native.interrupted() != 0 || (gui && Window.poll(1) == 7) { return 130 }
+        if gui && Window.poll(2) == 7 { return 131 }
+        if Native.interrupted() != 0 { return 130 }
         let .Some(raw) = Native.receive(0.05) else { continue }
         let event = std.json.Cursor.new(raw)
         let kind = event.str_or("@type", "") ?? ""
