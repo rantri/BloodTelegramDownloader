@@ -75,3 +75,7 @@ jobs:
           ./scripts/build.ps1
           ./dist/BloodTelegramDownloader.exe --version
           ./dist/BloodTelegramDownloader.exe doctor
+          # Run the Win32 queue test without a Telegram account.
+          $test = Join-Path $env:RUNNER_TEMP window_test.exe
+          & $env:BLOOD_CC -std=c11 tests/window_test.c -o $test -luser32 -lgdi32 -lcomctl32 -lshell32 -lole32 -luuid
+          & $test

@@ -132,6 +132,9 @@ clang -std=c11 -pthread tests/platform_test.c native/platform.c -o dist/platform
 ./dist/platform_test
 ```
 
+The Windows CI job also builds and runs `tests/window_test.c` against the
+Win32 adapter to check selection, progress, cancellation, retry and exit.
+
 Tests use synthetic posts, a temporary profile, and a test-only TDLib
 replacement. They require no Telegram credentials. For a live smoke test,
 sign in locally, save a video you own, and compare its bytes to the original.
