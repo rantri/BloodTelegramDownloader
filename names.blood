@@ -1,0 +1,382 @@
+namespace downloader
+
+// Bound the UTF-8 byte length, leaving room for numeric collision suffixes.
+priv const VIDEO_NAME_LIMIT: u64 = 180
+
+priv fn name_prefix(s: str, max_bytes: u64) -> str {
+    if s.len() <= max_bytes { return s.clone() }
+    s[0..s.floor_char_boundary(max_bytes)].clone()
+}
+
+priv fn video_extension(supplied: str, mime: str) -> str {
+    match std.text.ascii_lower_str(supplied) {
+        ".mp4" | ".mkv" | ".webm" | ".avi" | ".mov" | ".m4v" | ".ts" | ".mts" |
+        ".m2ts" | ".mpeg" | ".mpg" | ".wmv" | ".flv" | ".3gp" | ".ogv" => return supplied.clone(),
+        _ => {},
+    }
+    match std.text.ascii_lower_str(mime.split(";")[0].trim()) {
+        "video/mp4" => ".mp4",
+        "video/x-matroska" => ".mkv",
+        "video/webm" => ".webm",
+        "video/quicktime" => ".mov",
+        "video/x-msvideo" => ".avi",
+        "video/mpeg" => ".mpeg",
+        "video/mp2t" => ".ts",
+        "video/x-ms-wmv" => ".wmv",
+        "video/x-flv" => ".flv",
+        "video/3gpp" => ".3gp",
+        "video/ogg" => ".ogv",
+        _ => ".bin",
+    }
+}
+
+priv fn windows_device(stem: str) -> bool {
+    let first = std.text.ascii_lower_str(stem.split(".")[0].trim())
+    match first {
+        "con" | "prn" | "aux" | "nul" | "clock$" | "conin$" | "conout$" => true,
+        _ => {
+            if !first.starts_with("com") && !first.starts_with("lpt") { return false }
+            let tail = first[3..first.len()]
+            (tail.len() == 1 && std.text.is_ascii_digit(tail.byte(0))) ||
+                tail == "¹" || tail == "²" || tail == "³"
+        },
+    }
+}
+
+priv fn trim_filename(s: str) -> str {
+    let end = s.len()
+    while end > 0 && (s.byte(end - 1) == '.' || s.byte(end - 1) == ' ') { end -= 1 }
+    s[0..end].clone()
+}
+
+// Telegram can supply canonically equivalent titles in different encodings.
+// Apply NFC before comparing or truncating names, following Unicode UAX #15.
+priv fn decompose_name(c: std.text.Char, mut chars: Vec<std.text.Char>) {
+    match std.text.decompose(c) {
+        .Some(.Pair(a, b)) => {
+            decompose_name(a, mut chars)
+            decompose_name(b, mut chars)
+        },
+        .Some(.Single(a)) => decompose_name(a, mut chars),
+        .None => chars.push(c),
+    }
+}
+
+priv fn compose_name(s: str) -> str {
+    if std.text.is_ascii(s) { return s.clone() }
+    let chars: Vec<std.text.Char> = []
+    for c in s.chars() { decompose_name(c, mut chars) }
+    let run = 0u64
+    for i in 0..=chars.len() {
+        if i == chars.len() || std.text.combining_class(chars[i]) == 0 {
+            if i > run + 1 {
+                std.slice.sort_by_key(mut chars.slice_mut(run, i)) { c => std.text.combining_class(c) }
+            }
+            run = i + 1
+        }
+    }
+    let composed: Vec<std.text.Char> = []
+    let starter: Option<u64> = .None
+    let previous = 0u8
+    for c in chars {
+        let order = std.text.combining_class(c)
+        if starter is .Some(pos) {
+            if previous == 0 || previous < order {
+                if std.text.compose(composed[pos], c) is .Some(joined) {
+                    composed[pos] = joined
+                    continue
+                }
+            }
+        }
+        if order == 0 { starter = .Some(composed.len()) }
+        composed.push(c)
+        previous = order
+    }
+    let result = ""
+    for c in composed { std.text.push_char(mut result, c) }
+    result
+}
+
+// Invisible controls and formatting characters can disguise extensions.
+priv fn hidden_char(n: u32) -> bool {
+    std.text.is_term_hazard(n) || n == 0xad || n == 0x6dd || n == 0x70f || n == 0x8e2 ||
+        n == 0x180e || n == 0xfeff || n == 0x110bd || n == 0x110cd || n == 0xe0001 ||
+        (n >= 0x600 && n <= 0x605) || (n >= 0x890 && n <= 0x891) ||
+        (n >= 0x200b && n <= 0x200f) || (n >= 0x2060 && n <= 0x206f) ||
+        (n >= 0xfff9 && n <= 0xfffb) || (n >= 0x13430 && n <= 0x1343f) ||
+        (n >= 0x1bca0 && n <= 0x1bca3) || (n >= 0x1d173 && n <= 0x1d17a) ||
+        (n >= 0xe0020 && n <= 0xe007f)
+}
+
+priv fn clean_filename(s: str) -> str {
+    let result = ""
+    for c in s.chars() {
+        let n: u32 = c
+        if hidden_char(n) { continue }
+        if n < 128 && std.bytes.find_byte_opt("<>:\"/\\|?*", n.to_u8()).is_some() {
+            result.push("_")
+        } else {
+            std.text.push_char(mut result, c)
+        }
+    }
+    trim_filename(compose_name(result.trim()))
+}
+
+priv fn final_name(stem: str, ext: str, id: u64) -> str {
+    let safe = trim_filename(name_prefix(clean_filename(stem), VIDEO_NAME_LIMIT - ext.len()))
+    if safe.is_empty() { return "video-$id$ext" }
+    if windows_device(safe) {
+        safe = trim_filename(name_prefix("_$safe", VIDEO_NAME_LIMIT - ext.len()))
+    }
+    "$safe$ext"
+}
+
+priv fn scene_part(s: str) -> str {
+    let result = ""
+    for c in clean_filename(s).chars() {
+        if std.text.is_alphanumeric(c) || std.text.mark_kind(c).is_some() || c == '-' {
+            std.text.push_char(mut result, c)
+        } else if !result.is_empty() && !result.ends_with(".") {
+            result.push(".")
+        }
+    }
+    std.text.trim_bytes(result) { b => b == '.' || b == '-' }
+}
+
+priv fn short_scene_part(s: str, limit: u64) -> str {
+    let safe = name_prefix(scene_part(s), limit)
+    std.text.trim_bytes(safe) { b => b == '.' || b == '-' }
+}
+
+priv fn skip_chars(s: str, start: u64, chars: str) -> u64 {
+    let pos = start
+    while pos < s.len() && std.bytes.find_byte_opt(chars, s.byte(pos)).is_some() { pos += 1 }
+    pos
+}
+
+priv fn skip_digits(s: str, start: u64) -> u64 {
+    let pos = start
+    while pos < s.len() && std.text.is_ascii_digit(s.byte(pos)) { pos += 1 }
+    pos
+}
+
+priv fn useful_name(s: str) -> bool {
+    let lower = std.text.ascii_lower_str(s)
+    for generic in ["file", "video", "document"] {
+        if lower.starts_with(generic) {
+            let digits = skip_chars(lower, generic.len(), " ._-")
+            if skip_digits(lower, digits) == lower.len() { return false }
+        }
+    }
+    for c in s.chars() {
+        if std.text.is_alphanumeric(c) { return true }
+    }
+    false
+}
+
+// An episode marker or a release tag may occupy the apparent extension when
+// Telegram omits the container format, e.g. "Show.S01E02.1080p".
+priv fn release_tag(ext: str) -> bool {
+    let tag = std.text.ascii_lower_str(ext).split("-")[0].clone()
+    match tag {
+        ".2k" | ".4k" | ".8k" | ".web" | ".webdl" | ".webrip" | ".bluray" |
+        ".bdrip" | ".hdtv" | ".uhd" | ".hdr" | ".hdr10" | ".hdr10+" | ".sdr" |
+        ".264" | ".265" | ".h264" | ".h265" | ".x264" | ".x265" | ".hevc" |
+        ".av1" | ".aac" | ".remux" => true,
+        _ => tag.len() >= 5 && tag.len() <= 6 && (tag.ends_with("p") || tag.ends_with("i")) &&
+            skip_digits(tag, 1) == tag.len() - 1,
+    }
+}
+
+priv fn word_end(s: str, pos: u64, words: [str]) -> u64 {
+    for word in words {
+        if s[pos..s.len()].starts_with(word) { return pos + word.len() }
+    }
+    pos
+}
+
+priv fn episode_label(s: str, pos: u64) -> u64 {
+    word_end(s, pos, ["episodes", "episode", "פרקים", "פרק"])
+}
+
+// Keep incomplete identities (S01) and ambiguous identities (S01E01-S02E02)
+// intact. A caption must not silently replace either kind of original name.
+priv fn episode_hint(s: str, pos: u64) -> bool {
+    if pos == s.len() { return false }
+    if std.text.is_ascii_digit(s.byte(pos)) {
+        let x = skip_digits(s, pos)
+        return x + 1 < s.len() && s.byte(x) == 'x' && std.text.is_ascii_digit(s.byte(x + 1))
+    }
+    let end = word_end(s, pos, ["season", "עונה", "s"])
+    if end == pos { end = episode_label(s, pos) }
+    if end == pos { return false }
+    let number = skip_chars(s, end, " \t")
+    number < s.len() && std.text.is_ascii_digit(s.byte(number))
+}
+
+priv fn first_hint(lower: str) -> Option<u64> {
+    let boundary = true
+    for (pos, c) in lower.char_indices() {
+        if boundary && episode_hint(lower, pos) { return .Some(pos) }
+        boundary = !std.text.is_alphanumeric(c)
+    }
+    .None
+}
+
+priv fn dash_end(s: str, pos: u64) -> u64 {
+    word_end(s, pos, ["-", "–", "—", "−", "‐", "‑", "‒", "―", "־"])
+}
+
+priv fn followed_by_word(s: str, pos: u64) -> bool {
+    pos < s.len() && std.text.is_alphanumeric(std.text.decode_char(s, pos).c)
+}
+
+priv fn unparsed_range(s: str, pos: u64) -> bool {
+    let start = skip_chars(s, pos, " ._\t")
+    let end = dash_end(s, start)
+    if end == start { end = word_end(s, start, ["&", ",", "+", "/", "and", "to", "ו"]) }
+    if end == start { return false }
+    let label = skip_chars(s, end, " \t")
+    let after = episode_label(s, label)
+    if after == label { after = word_end(s, label, ["e"]) }
+    let n = skip_chars(s, after, " \t")
+    let digits = skip_digits(s, n)
+    digits > n && !followed_by_word(s, digits)
+}
+
+priv fn two_digits(n: u64) -> str {
+    if n < 10 { "0$n" } else { "$n" }
+}
+
+priv struct Episode {
+    priv identity: str
+    priv end: u64
+}
+
+// Read one coherent identity. Only SxxExx supports additional episodes or a
+// range. Refuse an ambiguous parse instead of silently losing an episode.
+priv fn parse_episode(s: str, start: u64) -> Option<Episode> {
+    let label = word_end(s, start, ["season", "עונה"])
+    let labeled = label != start
+    let compact = !labeled && s.byte(start) == 's'
+    let season_start = if compact { start + 1 } else { skip_chars(s, label, " \t") }
+    let season_end = skip_digits(s, season_start)
+    if season_end == season_start || season_end - season_start > 3 { return .None }
+    let season = std.num.parse_u64(s[season_start..season_end]) ?? 0
+    let number = season_end
+    if labeled {
+        let marker = skip_chars(s, season_end, " \t,.:_-")
+        let end = episode_label(s, marker)
+        if end == marker { return .None }
+        number = skip_chars(s, end, " \t")
+    } else if compact {
+        let marker = skip_chars(s, season_end, " ._-")
+        if marker == s.len() || s.byte(marker) != 'e' { return .None }
+        number = marker + 1
+    } else {
+        if season_end == s.len() || s.byte(season_end) != 'x' { return .None }
+        number = season_end + 1
+    }
+    let end = skip_digits(s, number)
+    if end == number || end - number > 4 { return .None }
+    let previous = std.num.parse_u64(s[number..end]) ?? 0
+    if previous == 0 { return .None }
+    let identity = "S${two_digits(season)}E${two_digits(previous)}"
+    while compact && end < s.len() {
+        let marker = skip_chars(s, end, " ._")
+        let after = dash_end(s, marker)
+        let range = after != marker
+        let next = skip_chars(s, after, " ._")
+        if next < s.len() && s.byte(next) == 'e' {
+            next += 1
+        } else if !range {
+            break
+        }
+        let stop = skip_digits(s, next)
+        if stop == next || stop - next > 4 || followed_by_word(s, stop) { break }
+        let extra = std.num.parse_u64(s[next..stop]) ?? 0
+        if extra <= previous { return .None }
+        identity.push(if range { "-E" } else { "E" })
+        identity.push(two_digits(extra))
+        previous = extra
+        end = stop
+    }
+    if followed_by_word(s, end) || unparsed_range(s, end) || first_hint(s[end..s.len()]).is_some() {
+        return .None
+    }
+    .Some(Episode { identity, end })
+}
+
+priv fn scene_name(source: str, ext: str, preserve_suffix: bool) -> Option<str> {
+    let lower = std.text.ascii_lower_str(source)
+    let .Some(pos) = first_hint(lower) else { return .None }
+    if pos == 0 { return .None }
+    let .Some(part) = parse_episode(lower, pos) else { return .None }
+    let title = source[0..pos].clone()
+    if !useful_name(title) || episode_hint(std.text.ascii_lower_str(title), 0) { return .None }
+    let tail = source[part.end..source.len()]
+    let ending = "."
+    ending.push(part.identity)
+    if preserve_suffix {
+        let suffix = short_scene_part(tail, 80)
+        if !suffix.is_empty() {
+            let sep = skip_chars(tail, 0, " ._")
+            ending.push(if sep < tail.len() && tail.byte(sep) == '-' { "-" } else { "." })
+            ending.push(suffix)
+        }
+    }
+    // Leave space for the full identity, extension and any device-name prefix.
+    if ending.len() + ext.len() + 4 >= VIDEO_NAME_LIMIT { return .None }
+    let short_title = short_scene_part(title, VIDEO_NAME_LIMIT - ending.len() - ext.len() - 1)
+    if !useful_name(short_title) { return .None }
+    .Some(final_name("$short_title$ending", ext, 0))
+}
+
+priv fn caption_lines(caption: str) -> Vec<str> {
+    let lines: Vec<str> = []
+    for raw in name_prefix(caption, 4096).replace("\r", "\n").split("\n") {
+        let line = raw.trim()
+        let lower = std.text.ascii_lower_str(line)
+        if line.is_empty() || line.starts_with("@") || lower.starts_with("http://") ||
+            lower.starts_with("https://") { continue }
+        lines.push(line.clone())
+        if lines.len() == 20 { break }
+    }
+    lines
+}
+
+/// Return a single safe basename. Use only the linked post's metadata and
+/// preserve a useful, ambiguous original in preference to guessing a title.
+pub fn video_name(original: str, caption: str, mime: str, message_id: u64) -> str {
+    let parts = name_prefix(original, 4096).replace("\\", "/").split("/")
+    let leaf = parts[parts.len() - 1].clone()
+    let dot = std.text.rfind(leaf, ".") ?? leaf.len()
+    let supplied = leaf[dot..leaf.len()].clone()
+    let ext = video_extension(supplied, mime)
+    let keep = release_tag(supplied) || first_hint(std.text.ascii_lower_str(supplied)).is_some()
+    let stem = clean_filename(if keep { leaf.clone() } else { leaf[0..dot].clone() })
+    if useful_name(stem) && first_hint(std.text.ascii_lower_str(stem)).is_some() {
+        return scene_name(stem, ext, true) ?? final_name(stem, ext, message_id)
+    }
+
+    let lines = caption_lines(caption)
+    for line in lines {
+        if scene_name(line, ext, false) is .Some(name) { return name }
+    }
+    for i in 0..lines.len() {
+        if i > 0 && episode_hint(std.text.ascii_lower_str(lines[i]), 0) {
+            let combined = lines[i - 1].clone()
+            combined.push(" ")
+            combined.push(lines[i])
+            if scene_name(combined, ext, false) is .Some(name) { return name }
+        }
+    }
+    if useful_name(stem) { return final_name(stem, ext, message_id) }
+    for line in lines {
+        let title = clean_filename(line)
+        if useful_name(title) && !episode_hint(std.text.ascii_lower_str(title), 0) {
+            return final_name(title, ext, message_id)
+        }
+    }
+    final_name("", ext, message_id)
+}

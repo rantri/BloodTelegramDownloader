@@ -1,0 +1,15 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/downloader
+/dist/
+/build/
+*.so
+*.partial
+*.session*
+.env

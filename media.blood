@@ -1,0 +1,54 @@
+namespace downloader
+
+@derive(Eq, Show)
+pub struct Video {
+    id: u64
+    size: u64
+    name: str
+}
+
+pub fn video(event: std.json.Cursor, expected: u64) -> Option<Video> {
+    let message = event.field("message") ?? return .None
+    // TDLib's server message IDs have 20 low bits reserved for local IDs.
+    let id = message.u64_or("id", 0) ?? 0
+    if id == 0 || (id >> 20) != expected || id % 1048576 != 0 { return .None }
+    if !(message.bool_or("can_be_saved", false) ?? false) { return .None }
+    let content = message.field("content") ?? return .None
+    let kind = content.str_or("@type", "") ?? ""
+    let field = match kind {
+        "messageVideo" => "video",
+        "messageDocument" => "document",
+        "messageAnimation" => "animation",
+        _ => return .None,
+    }
+    let media = content.field(field) ?? return .None
+    let mime = media.str_or("mime_type", "") ?? ""
+    if field != "video" && !std.text.ascii_lower_str(mime).starts_with("video/") { return .None }
+    let file = media.field(field) ?? return .None
+    let file_id = file.u64_or("id", 0) ?? 0
+    let size = file.u64_or("size", 0) ?? 0
+    if file_id == 0 || file_id > 2147483647 || size == 0 || size > 9007199254740991 { return .None }
+    let original = media.str_or("file_name", "") ?? ""
+    let caption = if (content.opt_field("caption") ?? .None) is .Some(text) {
+        text.str_or("text", "") ?? ""
+    } else { "" }
+    .Some(Video { id: file_id, size, name: video_name(original, caption, mime, expected) })
+}
+
+pub fn local_file(event: std.json.Cursor, id: u64, size: u64) -> str {
+    if (event.u64_or("id", 0) ?? 0) != id || (event.u64_or("size", 0) ?? 0) != size { return "" }
+    let local = event.field("local") ?? return ""
+    if !(local.bool_or("is_downloading_completed", false) ?? false) ||
+        (local.u64_or("downloaded_size", 0) ?? 0) != size { return "" }
+    local.str_or("path", "") ?? ""
+}
+
+pub fn destination(folder: str, name: str, number: u64) -> str {
+    let leaf = if number <= 1 { name.clone() } else {
+        let dot = std.text.rfind(name, ".") ?? name.len()
+        let stem = name[0..dot].clone()
+        let ext = name[dot..name.len()].clone()
+        "$stem ($number)$ext"
+    }
+    std.path.join_in(std.path.host_flavor(), folder, leaf)
+}

@@ -1,0 +1,40 @@
+namespace downloader
+
+test "exact message with a video document" {
+    let json = r#"{"message":{"id":44040192,"can_be_saved":true,"content":{"@type":"messageDocument","document":{"file_name":"video.mp4","mime_type":"video/mp4","document":{"id":23,"size":765}},"caption":{"text":"Show 1x2"}}}}"#
+    let event = std.json.Cursor.new(json)
+    assert video(event, 42) == .Some(Video { id: 23, size: 765, name: "Show.S01E02.mp4" })
+    assert video(event, 43).is_none()
+    for bad in [json.replace("video/mp4", "text/plain"), json.replace("true", "false"),
+        json.replace("765", "0"), json.replace("44040192", "44040193"), "{}", "not JSON"] {
+        assert video(std.json.Cursor.new(bad), 42).is_none()
+    }
+}
+
+test "only completed transfers of the expected file and size can be published" {
+    let json = r#"{"id":13,"size":128,"local":{"path":"cache","is_downloading_completed":true,"downloaded_size":128}}"#
+    let event = std.json.Cursor.new(json)
+    assert local_file(event, 13, 128) == "cache"
+    assert local_file(event, 13, 127).is_empty()
+    assert local_file(event, 12, 128).is_empty()
+    let partial = json.replace("true", "false")
+    assert local_file(std.json.Cursor.new(partial), 13, 128).is_empty()
+}
+
+test "numbering preserves all but the final extension in the stem" {
+    assert destination("videos", "Show.S01E02.mkv", 2).ends_with("Show.S01E02 (2).mkv")
+}
+
+test "account profile validation and encoded TDLib parameters" {
+    let hash = "0123456789ABCDEF0123456789abcdef"
+    assert valid_profile(1, hash, "+12345678")
+    assert !valid_profile(0, hash, "+12345678")
+    assert !valid_profile(1, "invalid", "+12345678")
+    assert !valid_profile(1, hash, "+01234567")
+    assert !valid_profile(1, hash, "+1234567a")
+    let p = Profile { api_id: 1, api_hash: hash, phone: "+12345678", key: "synthetic" }
+    let raw = parameters(p, "C:\\A folder\\td")
+    let event = std.json.Cursor.new(raw)
+    assert (event.str_or("database_directory", "") ?? "") == "C:\\A folder\\td"
+    assert !raw.contains("+12345678")
+}

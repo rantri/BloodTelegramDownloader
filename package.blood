@@ -1,0 +1,15 @@
+Package {
+    name: "downloader"
+    version: "0.1.0"
+    toolchain: "0.0.28"
+    entry: "downloader.main"
+    ffi: Ffi {
+        symbols: ["btd_*"]
+        common: Link { c_sources: ["native/td.c", "native/platform.c"] }
+        linux: Link { c_sources: ["native/headless.c"], libs: ["dl", "pthread"] }
+        windows: Link {
+            c_sources: ["native/window.c"]
+            libs: ["user32", "gdi32", "comctl32", "shell32", "ole32", "uuid", "advapi32", "crypt32"]
+        }
+    }
+}

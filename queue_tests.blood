@@ -1,0 +1,59 @@
+namespace downloader
+
+priv fn sample_job(overwrite: bool) -> Job {
+    Job.new(Post { url: "https://t.me/example/42?single", message: 42 }, "videos", overwrite)
+}
+
+test "three concurrent jobs, FIFO release and new-row retry" {
+    let jobs: Vec<Job> = [sample_job(false), sample_job(true), sample_job(false), sample_job(false), sample_job(false)]
+    assert pending(jobs)
+    for i in 0..3 {
+        assert next_job(jobs) == .Some(i)
+        jobs[i].stage = .Resolving
+        assert jobs[i].retry().is_none()
+    }
+    assert next_job(jobs).is_none()
+    jobs[1].finish(130)
+    assert next_job(jobs) == .Some(3)
+    let retry = jobs[1].retry() ?? sample_job(false)
+    assert retry.overwrite && retry.stage == .Queued
+    jobs.push(move retry)
+    jobs[3].stage = .Downloading
+    assert next_job(jobs).is_none()
+    jobs[3].finish(0)
+    assert jobs[3].retry().is_none()
+    assert next_job(jobs) == .Some(4)
+    assert jobs[1].code == 130
+    for job in mut jobs { job.finish(0) }
+    assert !pending(jobs)
+}
+
+test "reserve names and refuse a competing replacement" {
+    let jobs: Vec<Job> = [sample_job(true), sample_job(false), sample_job(true)]
+    jobs[0].name = "one.mp4"
+    jobs[1].name = "one.mp4"
+    jobs[2].name = "one.mp4"
+    assert reserve(mut jobs, 1)
+    assert jobs[1].path().ends_with("one (2).mp4")
+    assert !reserve(mut jobs, 2)
+    jobs[0].finish(0)
+    assert reserve(mut jobs, 2)
+}
+
+test "progress goes to all active uses of one file; unrelated and completed rows are unchanged" {
+    let jobs: Vec<Job> = [sample_job(false), sample_job(false), sample_job(false), sample_job(false)]
+    for job in mut jobs {
+        job.file = 3
+        job.size = 1000
+        job.stage = .Downloading
+    }
+    jobs[2].file = 4
+    jobs[3].finish(130)
+    assert another_user(jobs, 0)
+    let event = std.json.Cursor.new(r#"{"file":{"id":3,"local":{"downloaded_size":150}}}"#)
+    progress(mut jobs, event, 10)
+    assert jobs[0].received == 150 && jobs[1].received == 150
+    assert jobs[2].received == 0 && jobs[3].received == 0
+    jobs[1].finish(0)
+    assert !another_user(jobs, 0)
+}

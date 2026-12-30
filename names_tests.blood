@@ -1,0 +1,120 @@
+namespace downloader
+
+// Ported from TelegramDownloader VideoFileNamerTests.
+test "normalizes explicit episode identities" {
+    assert video_name("ornek_S01E11.mp4", "", "", 42) == "ornek.S01E11.mp4"
+    assert video_name("Example Show 1x2 1080p WEB-DL.mkv", "", "", 42) == "Example.Show.S01E02.1080p.WEB-DL.mkv"
+    assert video_name("Show s1e2.mp4", "", "", 42) == "Show.S01E02.mp4"
+    assert video_name("Show Season 1 Episode 2.mp4", "", "", 42) == "Show.S01E02.mp4"
+    assert video_name("video_42.mp4", "דוגמה עונה 1 פרק 11", "", 42) == "דוגמה.S01E11.mp4"
+    assert video_name("file_42.mkv", "Example Show Season 1 Episode 2", "", 42) == "Example.Show.S01E02.mkv"
+    assert video_name("document123.mp4", "Example Show\nSeason 1 Episode 2", "", 42) == "Example.Show.S01E02.mp4"
+    assert video_name("Show.S01E01E02.mkv", "", "", 42) == "Show.S01E01E02.mkv"
+    assert video_name("Show.S01E01-E03.mkv", "", "", 42) == "Show.S01E01-E03.mkv"
+    assert video_name("Show.S00E01.mp4", "", "", 42) == "Show.S00E01.mp4"
+    assert video_name("Show.S101E100.mp4", "", "", 42) == "Show.S101E100.mp4"
+    assert video_name("Show.S1E1E4.mp4", "", "", 42) == "Show.S01E01E04.mp4"
+    assert video_name("Show.S01E11.mp4", "Other Season2 Episode3", "", 42) == "Show.S01E11.mp4"
+}
+
+test "keeps ambiguous and conflicting titles intact" {
+    assert video_name("Show.S01E11.Pilot.1080p.WEB-DL.H.264-GROUP.mkv", "", "", 42) == "Show.S01E11.Pilot.1080p.WEB-DL.H.264-GROUP.mkv"
+    assert video_name("clip.mp4", "Episode11", "", 42) == "clip.mp4"
+    assert video_name("Show.S01.mp4", "", "", 42) == "Show.S01.mp4"
+    assert video_name("Show.S01E01-S02E02.mp4", "", "", 42) == "Show.S01E01-S02E02.mp4"
+    assert video_name("Show.S01E01E01.mp4", "", "", 42) == "Show.S01E01E01.mp4"
+    assert video_name("family holiday.mp4", "Another title", "", 42) == "family holiday.mp4"
+    assert video_name("Holiday clip.mp4", "Show Name Season 1 Episode 2", "", 42) == "Show.Name.S01E02.mp4"
+    assert video_name("Show.S01.mp4", "Other Season 1 Episode 2", "", 42) == "Show.S01.mp4"
+    assert video_name("Show.S01E01E01.mp4", "Other Season 1 Episode 2", "", 42) == "Show.S01E01E01.mp4"
+}
+
+test "preserves episode and release suffixes in extensionless names" {
+    assert video_name("Show.S01E01", "", "video/mp4", 42) == "Show.S01E01.mp4"
+    assert video_name("Show.S01E01-E03", "", "video/mp4", 42) == "Show.S01E01-E03.mp4"
+    assert video_name("Show.S01E01-03", "", "video/mp4", 42) == "Show.S01E01-E03.mp4"
+    assert video_name("Show.S01E01E02", "", "video/mp4", 42) == "Show.S01E01E02.mp4"
+    assert video_name("Show.S1E1-E3", "", "video/mp4", 42) == "Show.S01E01-E03.mp4"
+    assert video_name("Show.1x02", "", "video/mp4", 42) == "Show.S01E02.mp4"
+    assert video_name("Show.1x02 1080p", "", "video/mp4", 42) == "Show.S01E02.1080p.mp4"
+    assert video_name("Show.S01E01.1080p", "", "video/mp4", 42) == "Show.S01E01.1080p.mp4"
+    assert video_name("Show.S01E01.WEB-DL", "", "video/mp4", 42) == "Show.S01E01.WEB-DL.mp4"
+}
+
+test "parses caption titles and episode references across lines" {
+    assert video_name("Show.S01E01.exe", "", "video/mp4", 42) == "Show.S01E01.mp4"
+    assert video_name("video.mp4", "Example Show S01E01–03", "", 42) == "Example.Show.S01E01-E03.mp4"
+    assert video_name("video.mp4", "Example Show S1E1 — E3", "", 42) == "Example.Show.S01E01-E03.mp4"
+    assert video_name("video.mp4", "Example Show S01E01/E02", "", 42) == "Example Show S01E01_E02.mp4"
+    assert video_name("video.mp4", "Example Show Season 1 Episodes 1–3", "", 42) == "Example Show Season 1 Episodes 1–3.mp4"
+    assert video_name("video.mp4", "New this week\nExample Show S01E02", "", 42) == "Example.Show.S01E02.mp4"
+    assert video_name("video.mp4", "New this week\nExample Show\nS01E02", "", 42) == "Example.Show.S01E02.mp4"
+}
+
+test "refuses ambiguous episode lists and malformed ranges" {
+    assert video_name("Show.S01E01-GROUP.mkv", "", "", 42) == "Show.S01E01-GROUP.mkv"
+    assert video_name("Show 1x2-3.mp4", "", "", 42) == "Show 1x2-3.mp4"
+    assert video_name("Show 1x2x3.mp4", "", "", 42) == "Show 1x2x3.mp4"
+    assert video_name("Show.S01E01E٠٢.mp4", "", "", 42) == "Show.S01E01E٠٢.mp4"
+    assert video_name("Show.S01E01foo.mp4", "", "", 42) == "Show.S01E01foo.mp4"
+    assert video_name("Show.S1E2-1080p.WEB-DL.mp4", "", "", 42) == "Show.S01E02-1080p.WEB-DL.mp4"
+    assert video_name("Show.S1E2-2160p.WEB-DL.mp4", "", "", 42) == "Show.S01E02-2160p.WEB-DL.mp4"
+    assert video_name("Show Season 1 Episodes 1 & 2.mp4", "", "", 42) == "Show Season 1 Episodes 1 & 2.mp4"
+    assert video_name("Show Season 1 Episodes 1, 2.mp4", "", "", 42) == "Show Season 1 Episodes 1, 2.mp4"
+    assert video_name("Show Season 1 Episodes 1 + 2.mp4", "", "", 42) == "Show Season 1 Episodes 1 + 2.mp4"
+    assert video_name("video.mp4", "Show Season 1 Episodes 1 & 2", "", 42) == "Show Season 1 Episodes 1 & 2.mp4"
+    assert video_name("video.mp4", "Show Season 1 Episodes 1, 2", "", 42) == "Show Season 1 Episodes 1, 2.mp4"
+    assert video_name("video.mp4", "Show Season 1 Episodes 1 + 2", "", 42) == "Show Season 1 Episodes 1 + 2.mp4"
+    assert video_name("Show.S1E1 & E2.mp4", "", "", 42) == "Show.S1E1 & E2.mp4"
+    assert video_name("video.mp4", "Show S1E1, E2", "", 42) == "Show S1E1, E2.mp4"
+}
+
+test "uses safe titles, extensions, and device names" {
+    assert video_name("video_42.mp4", "Family holiday", "", 42) == "Family holiday.mp4"
+    assert video_name("", "https://t.me/example\nA useful title", "video/mp4", 42) == "A useful title.mp4"
+    assert video_name("", "", "video/webm", 42) == "video-42.webm"
+    assert video_name("", "", "", 42) == "video-42.bin"
+    assert video_name("recording.exe", "", "video/mp4", 42) == "recording.mp4"
+    assert video_name("recording.exe", "", "", 42) == "recording.bin"
+    assert video_name("video.mp4", "A title.mkv", "video/x-matroska", 42) == "A title.mkv.mp4"
+    assert video_name("clip.WEBM", "", "video/mp4", 42) == "clip.WEBM"
+    assert video_name("../escape.mp4", "", "", 42) == "escape.mp4"
+    assert video_name("..\\escape.mp4", "", "", 42) == "escape.mp4"
+    assert video_name("CON.mp4", "", "", 42) == "_CON.mp4"
+    assert video_name("COM¹.mp4", "", "", 42) == "_COM¹.mp4"
+    assert video_name("video .mp4", "", "", 42) == "video-42.mp4"
+    assert video_name("nice. .mp4", "", "", 42) == "nice.mp4"
+    assert video_name("video.mp4", "Episode 11", "", 42) == "video-42.mp4"
+}
+
+test "long Unicode episode titles preserve the identity and extension" {
+    let title = std.text.repeat("סדרה😀 ", 80)
+    let name = video_name("$title S01E11.1080p.WEB-DL.mp4", "", "", 42)
+    assert name.len() <= 180
+    assert name.ends_with(".S01E11.1080p.WEB-DL.mp4")
+    assert !name.contains("😀")
+    assert video_name("Cafe\u{301}.mkv", "", "", 42) == "Café.mkv"
+}
+
+test "never allow path components, control codes, or alternate data streams" {
+    let caption = "a/b\\c:stream\u{202e}.mp4\u{1}"
+    assert video_name("", caption, "video/mp4", 42) == "a_b_c_stream.mp4.mp4"
+    assert video_name("..\\..\\cOn.txt.mkv", "", "", 42) == "_cOn.txt.mkv"
+    assert video_name("NUL \u{0}.mp4", "", "", 42) == "_NUL.mp4"
+    assert video_name("", "@channel\r\nhttps://t.me/a/4", "VIDEO/WEBM; codecs=vp9", 42) == "video-42.webm"
+}
+
+test "hostile metadata can only yield one bounded video basename" (seed: u64, mut random: std.Tape) {
+    let tokens = ["S1E2", "x", "004", "s", ":", "..", " ", "👁", "־", "סדרה", "é",
+        "\\", "/", "\u{0}", "\u{202e}", "CON", "?", "=", "\"", ".exe", "\r", "\n"]
+    let input = ""
+    for i in 0..100u64 { input.push(tokens[random.pick(tokens.len())]) }
+    let result = video_name(input, input, "video/mp4", seed)
+    assert result.len() <= 180
+    assert result.ends_with(".mp4")
+    assert !result.contains("/")
+    assert !result.contains("\\")
+    assert !result.contains(":")
+    assert !result.contains("\u{0}")
+    assert !result.contains("\u{202e}")
+}

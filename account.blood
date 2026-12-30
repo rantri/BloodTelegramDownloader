@@ -1,0 +1,165 @@
+namespace downloader
+
+@derive(std.Json)
+pub struct Profile {
+    api_id: u64
+    api_hash: str
+    phone: str
+    key: str
+}
+
+pub fn explain(code: u8) -> str {
+    match code {
+        2 => "Use a direct HTTPS Telegram post link and an existing destination folder.",
+        3 => "Account required. Run configure, then login. Check your sign-in details if already configured.",
+        4 => "Post unavailable, inaccessible, or missing a downloadable video.",
+        5 => "Check the destination, disk space and file size. No replacement was published.",
+        6 => "Telegram is unavailable or requested a wait. Retry later.",
+        7 => "Another instance is using this account.",
+        9 => "Cannot load TDLib. Place tdjson.dll or libtdjson.so beside the executable.",
+        130 => "Cancelled.",
+        _ => "Unexpected failure.",
+    }
+}
+
+pub fn valid_profile(id: u64, hash: str, phone: str) -> bool {
+    if id == 0 || id > 2147483647 || hash.len() != 32 || phone.len() < 8 ||
+        phone.len() > 16 || !phone.starts_with("+") || phone.byte(1) == '0' { return false }
+    for i in 0..32 {
+        if !std.text.is_ascii_hexdigit(hash.byte(i)) { return false }
+    }
+    for i in 1..phone.len() {
+        if !std.text.is_ascii_digit(phone.byte(i)) { return false }
+    }
+    true
+}
+
+pub fn profile() -> Option<Profile> needs { Native } {
+    let buf = [0u8; 2048]
+    defer std.mem.volatile_zero(mut buf[0..2048])
+    let n = Native.load(mut buf[0..2048])
+    let p = std.json.decode<Profile>(read_buffer(buf, n)) ?? return .None
+    if !valid_profile(p.api_id, p.api_hash, p.phone) || p.key.len() != 44 { return .None }
+    .Some(move p)
+}
+
+priv fn ask(gui: bool, label: str, secret: bool) -> Option<str> needs { Native, Window, std.sys.Stdio } {
+    let buf = [0u8; 4096]
+    defer std.mem.volatile_zero(mut buf[0..4096])
+    let n = provide { std.mem.Arena } {
+        let prompt = std.ffi.CStr.from_str(label) ?? return .None
+        if gui { Window.prompt(prompt, flag(secret), mut buf[0..4096]) }
+        else { Native.read(prompt, flag(secret), mut buf[0..4096]) }
+    }
+    if n == -2 { tell(gui, "Interactive input requires a terminal.") }
+    if n < 0 { return .None }
+    .Some(read_buffer(buf, n))
+}
+
+pub fn configure(gui: bool) -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Random } {
+    if profile().is_some() {
+        tell(gui, "An account is already configured. Use logout to remove the local account first.")
+        return 3
+    }
+    let .Some(text) = ask(gui, "API ID from my.telegram.org/apps: ", false) else { return 130 }
+    let .Some(hash) = ask(gui, "API hash (32 hex digits): ", true) else { return 130 }
+    let .Some(phone) = ask(gui, "Phone number with +country code: ", true) else { return 130 }
+    let id = std.num.parse_u64(text.trim()) ?? 0
+    if !valid_profile(id, hash, phone) {
+        tell(gui, "Enter a positive API ID, a 32-digit hex hash and a phone number like +12345678901.")
+        return 2
+    }
+    let bytes = std.sys.Random.bytes(32) ?? return 1
+    let p = Profile { api_id: id, api_hash: hash, phone, key: std.enc.base64_str(bytes, .Standard) }
+    provide { std.mem.Arena } {
+        let data = std.ffi.CStr.from_str(std.json.encode(p)) ?? return 1
+        if Native.save(data) != 0 { return 5 }
+    }
+    tell(gui, "Account configured. Sign in with login.")
+    0
+}
+
+pub fn parameters(p: Profile, path: str) -> str {
+    let dir = std.json.encode(path)
+    let key = std.json.encode(p.key)
+    let hash = std.json.encode(p.api_hash)
+    let id = p.api_id
+    "{\"@type\":\"setTdlibParameters\",\"@extra\":0,\"database_directory\":$dir,\"files_directory\":$dir,\"database_encryption_key\":$key,\"use_file_database\":true,\"use_chat_info_database\":true,\"use_message_database\":false,\"use_secret_chats\":false,\"api_id\":$id,\"api_hash\":$hash,\"system_language_code\":\"en\",\"device_model\":\"BloodTelegramDownloader\",\"application_version\":\"0.1.0\"}"
+}
+
+/// Call with the profile lock held. Destroy the client before releasing it.
+pub fn connect(p: Profile) -> u8 needs { Native } {
+    let buf = [0u8; 131072]
+    let n = Native.root(mut buf[0..131072])
+    let path = read_buffer(buf, n)
+    if path.is_empty() { return 5 }
+    if Native.open() == 0 { return 9 }
+    send(parameters(p, std.path.join_in(std.path.host_flavor(), path, "td")))
+    0
+}
+
+pub fn auth_state(event: std.json.Cursor) -> str {
+    let state = event.field("authorization_state") ?? return ""
+    state.str_or("@type", "") ?? ""
+}
+
+pub fn telegram_error(event: std.json.Cursor, fallback: u8) -> u8 {
+    let code = event.i64_or("code", 0) ?? 0
+    let message = event.str_or("message", "") ?? ""
+    if code == 429 || code >= 500 || message.contains("FLOOD_WAIT") ||
+        message.contains("Too Many Requests") || message.contains("timeout") { return 6 }
+    if code == 401 || message.contains("AUTH_KEY") || message.contains("SESSION_REVOKED") { return 3 }
+    if message.contains("No space left") || message.contains("ENOSPC") { return 5 }
+    fallback
+}
+
+priv fn prompt_auth(gui: bool, state: str, phone: str) -> u8 needs { Native, Window, std.sys.Stdio } {
+    if state == "authorizationStateWaitPhoneNumber" {
+        send("{\"@type\":\"setAuthenticationPhoneNumber\",\"@extra\":0,\"phone_number\":${std.json.encode(phone)}}")
+        return 0
+    }
+    let label = match state {
+        "authorizationStateWaitPassword" => "Two-step verification password: ",
+        "authorizationStateWaitCode" => "Telegram verification code: ",
+        "authorizationStateWaitEmailAddress" => "Email address: ",
+        "authorizationStateWaitEmailCode" => "Email verification code: ",
+        _ => return 3,
+    }
+    let .Some(input) = ask(gui, label, true) else { return 130 }
+    if input.is_empty() { return 3 }
+    let value = std.json.encode(input)
+    let request = match state {
+        "authorizationStateWaitPassword" => "{\"@type\":\"checkAuthenticationPassword\",\"@extra\":0,\"password\":$value}",
+        "authorizationStateWaitCode" => "{\"@type\":\"checkAuthenticationCode\",\"@extra\":0,\"code\":$value}",
+        "authorizationStateWaitEmailAddress" => "{\"@type\":\"setAuthenticationEmailAddress\",\"@extra\":0,\"email_address\":$value}",
+        _ => "{\"@type\":\"checkAuthenticationEmailCode\",\"@extra\":0,\"code\":{\"@type\":\"emailAddressAuthenticationCode\",\"code\":$value}}",
+    }
+    send(request)
+    0
+}
+
+pub fn login(gui: bool) -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Clock } {
+    let .Some(p) = profile() else { return 3 }
+    let code = connect(p)
+    if code != 0 { return code }
+    defer Native.close()
+    let since = std.sys.Clock.now()
+    while std.sys.Clock.now() - since < 90000000000 {
+        if Native.interrupted() != 0 || (gui && Window.poll(1) == 7) { return 130 }
+        let .Some(raw) = Native.receive(0.05) else { continue }
+        let event = std.json.Cursor.new(raw)
+        let kind = event.str_or("@type", "") ?? ""
+        if kind == "error" { return telegram_error(event, 3) }
+        if kind != "updateAuthorizationState" { continue }
+        let state = auth_state(event)
+        if state == "authorizationStateWaitTdlibParameters" { continue }
+        if state == "authorizationStateReady" {
+            tell(gui, "Signed in.")
+            return 0
+        }
+        let result = prompt_auth(gui, state, p.phone)
+        if result != 0 { return result }
+        since = std.sys.Clock.now()
+    }
+    6
+}

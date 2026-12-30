@@ -1,0 +1,71 @@
+namespace downloader
+
+/// The program has one UI thread, a single leased TDLib client, and at most
+/// one publishing worker. No Blood pointers are retained by native code.
+pub extern service Native {
+    fn lock() -> i32 = "btd_lock"
+    fn unlock() = "btd_unlock"
+    fn root(mut out: [u8]) -> i32 = "btd_root"
+    fn load(mut out: [u8]) -> i32 = "btd_load"
+    fn save(profile: std.ffi.CStr) -> i32 = "btd_save"
+    fn forget() -> i32 = "btd_forget"
+    fn read(label: std.ffi.CStr, masked: i32, mut out: [u8]) -> i32 = "btd_read"
+    fn signals() = "btd_signals"
+    fn interrupted() -> i32 = "btd_interrupted"
+    fn directory(path: std.ffi.CStr, mut out: [u8]) -> i32 = "btd_directory"
+    fn begin_copy(src: std.ffi.CStr, dst: std.ffi.CStr, size: u64, overwrite: i32) -> i32 = "btd_begin_copy"
+    fn copy_result() -> i32 = "btd_copy_result"
+    fn cancel_copy() = "btd_cancel_copy"
+
+    fn open() -> i32 = "btd_open"
+    fn close() = "btd_close"
+    fn send(request: std.ffi.CStr) = "btd_send"
+    fn receive(timeout: f64) -> Option<str> = "btd_receive"
+}
+
+pub extern service Window {
+    fn create() -> i32 = "btd_window"
+    fn poll(busy: i32) -> i32 = "btd_poll"
+    fn busy(active: i32) = "btd_busy"
+    fn selected() -> i32 = "btd_selected"
+    fn replace() -> i32 = "btd_replace"
+    fn input(field: i32, mut out: [u8]) -> i32 = "btd_input"
+    fn row(id: i32, link: std.ffi.CStr, path: std.ffi.CStr, status: std.ffi.CStr, progress: std.ffi.CStr) = "btd_row"
+    fn notice(message: std.ffi.CStr) = "btd_notice"
+    fn prompt(label: std.ffi.CStr, masked: i32, mut out: [u8]) -> i32 = "btd_prompt"
+    fn finish() = "btd_finish"
+}
+
+pub fn flag(value: bool) -> i32 { if value { 1 } else { 0 } }
+
+pub fn read_buffer(buffer: [u8], n: i32) -> str {
+    if n <= 0 || n.to_u64() > buffer.len() { return "" }
+    std.text.from_utf8_slice(buffer[0..n.to_u64()]) ?? ""
+}
+
+pub fn directory(path: str) -> str needs { Native } {
+    if path.trim().is_empty() { return "" }
+    provide { std.mem.Arena } {
+        let name = std.ffi.CStr.from_str(path) ?? return ""
+        let buf = [0u8; 131072]
+        let n = Native.directory(name, mut buf[0..131072])
+        read_buffer(buf, n)
+    }
+}
+
+pub fn send(json: str) needs { Native } {
+    provide { std.mem.Arena } {
+        let request = std.ffi.CStr.from_str(json) ?? return
+        Native.send(request)
+    }
+}
+
+pub fn tell(gui: bool, message: str) needs { Window, std.sys.Stdio } {
+    if gui {
+        provide { std.mem.Arena } {
+            Window.notice(std.ffi.CStr.from_str(message) ?? c"Error")
+        }
+    } else {
+        std.sys.Stdio.eprintln(message)
+    }
+}

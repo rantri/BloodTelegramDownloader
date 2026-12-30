@@ -1,0 +1,209 @@
+namespace downloader
+
+priv const HELP: str = """
+BloodTelegramDownloader 0.1.0
+
+  BloodTelegramDownloader configure
+  BloodTelegramDownloader login
+  BloodTelegramDownloader download <post-link> <existing-folder> [--overwrite]
+  BloodTelegramDownloader logout
+  BloodTelegramDownloader gui
+  BloodTelegramDownloader doctor
+  BloodTelegramDownloader --version
+
+Register an application at https://my.telegram.org/apps. Enter account
+details only at the prompts. Use Ctrl+C to cancel. The final path goes to
+stdout and progress goes to stderr. The window requires Windows x64.
+"""
+
+priv fn output(text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("$text\n") ?? return 1
+    0
+}
+
+/// Probe the real library without creating a profile or contacting Telegram.
+priv fn doctor() -> u8 needs { Native, std.sys.Stdio } {
+    if Native.open() == 0 { std.sys.Stdio.eprintln(explain(9)); return 1 }
+    defer Native.close()
+    send(r#"{"@type":"getOption","name":"version","@extra":"version"}"#)
+    for i in 0..25 {
+        let .Some(raw) = Native.receive(0.1) else { continue }
+        let event = std.json.Cursor.new(raw)
+        if (event.str_or("@extra", "") ?? "") != "version" { continue }
+        let version = event.str_or("value", "") ?? ""
+        if !version.is_empty() { return output("TDLib $version ready") }
+    }
+    std.sys.Stdio.eprintln("TDLib did not return its version.")
+    1
+}
+
+priv fn account(action: str, gui: bool) -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Random, std.sys.Clock } {
+    let lock = Native.lock()
+    if lock != 0 { tell(gui, explain(lock.to_u8())); return lock.to_u8() }
+    defer Native.unlock()
+    let code = match action {
+        "configure" => configure(gui),
+        "login" => login(gui),
+        _ => {
+            let rc = Native.forget()
+            if rc == 0 { tell(gui, "Local account removed. Revoke server access separately in Telegram Devices.") }
+            rc.to_u8()
+        },
+    }
+    if code != 0 && !(action == "configure" && (code == 2 || code == 3)) { tell(gui, explain(code)) }
+    if code == 9 { 1 } else { code }
+}
+
+priv fn enqueue(mut jobs: Vec<Job>, link: str, path: str, overwrite: bool) -> u8 needs { Native } {
+    let .Some(post) = parse_post(link) else { return 2 }
+    let folder = directory(path)
+    if folder.is_empty() { return 5 }
+    jobs.push(Job.new(post, folder, overwrite))
+    0
+}
+
+priv fn field_text(field: i32) -> str needs { Window } {
+    let buf = [0u8; 131072]
+    let n = Window.input(field, mut buf[0..131072])
+    read_buffer(buf, n)
+}
+
+priv fn queue_action(mut jobs: Vec<Job>, action: i32) needs { Native, Window, std.sys.Stdio } {
+    if action == 1 {
+        let code = enqueue(mut jobs, field_text(0), field_text(1), Window.replace() != 0)
+        if code != 0 { tell(true, explain(code)) } else { tell(true, "Added to the queue.") }
+        return
+    }
+    let id = Window.selected()
+    if id <= 0 || id.to_u64() > jobs.len() { return }
+    let i = id.to_u64() - 1
+    if action == 2 { stop_job(mut jobs, i, 130) }
+    if action == 3 {
+        if jobs[i].retry() is .Some(copy) { jobs.push(move copy) }
+    }
+}
+
+priv fn open_queue() -> u8 needs { Native } {
+    let rc = Native.lock()
+    if rc != 0 { return rc.to_u8() }
+    let .Some(p) = profile() else { Native.unlock(); return 3 }
+    let result = connect(p)
+    if result != 0 { Native.unlock() }
+    result
+}
+
+/// A session lasts from the first queued request through final publication.
+/// The event loop still accepts new jobs, retries and cancellation during I/O.
+priv fn run_queue(mut jobs: Vec<Job>, gui: bool) -> bool needs { Native, Window, std.sys.Clock, std.sys.Stdio } {
+    let rc = open_queue()
+    if rc != 0 {
+        stop_all(mut jobs, rc)
+        update_rows(mut jobs, gui, false)
+        return false
+    }
+    defer Native.unlock()
+    defer Native.close()
+    let ready = false
+    let exiting = false
+    let started = std.sys.Clock.now()
+    while pending(jobs) {
+        if gui && !exiting {
+            let action = Window.poll(1)
+            if action == 7 { exiting = true }
+            else if action != 0 { queue_action(mut jobs, action) }
+        }
+        if exiting || Native.interrupted() != 0 { stop_all(mut jobs, 130) }
+        if ready { start_jobs(mut jobs, std.sys.Clock.now()) }
+        publish(mut jobs)
+        update_rows(mut jobs, gui, true)
+        if !pending(jobs) { break }
+        let raw = Native.receive(0.025) ?? ""
+        let now = std.sys.Clock.now()
+        if !raw.is_empty() {
+            let event = std.json.Cursor.new(raw)
+            let kind = event.str_or("@type", "") ?? ""
+            if kind == "updateAuthorizationState" {
+                let state = auth_state(event)
+                if state == "authorizationStateReady" { ready = true }
+                else if state != "authorizationStateWaitTdlibParameters" { stop_all(mut jobs, 3) }
+            } else if !ready && kind == "error" {
+                stop_all(mut jobs, telegram_error(event, 3))
+            } else if ready {
+                handle_reply(mut jobs, event, now)
+            }
+        }
+        if !ready && now - started > 60000000000 { stop_all(mut jobs, 6) }
+        for i in 0..jobs.len() {
+            let stage = jobs[i].stage
+            if (stage == .Resolving || stage == .Downloading) && now - jobs[i].changed > 180000000000 {
+                stop_job(mut jobs, i, 6)
+            }
+        }
+    }
+    update_rows(mut jobs, gui, true)
+    exiting
+}
+
+priv fn desktop() -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Clock, std.sys.Random } {
+    if Window.create() == 0 {
+        std.sys.Stdio.eprintln("The desktop window requires Windows x64. Use --help for CLI commands.")
+        return 1
+    }
+    defer Window.finish()
+    let jobs: Vec<Job> = []
+    loop {
+        let action = Window.poll(0)
+        if action == 7 || Native.interrupted() != 0 { return 0 }
+        if action == 0 { std.sys.Clock.sleep(std.time.millis(20)); continue }
+        if action >= 4 && action <= 6 {
+            Window.busy(1)
+            let command = match action { 4 => "configure", 5 => "login", _ => "logout" }
+            let _ = account(command, true)
+            Window.busy(0)
+        } else {
+            queue_action(mut jobs, action)
+            if pending(jobs) {
+                Window.busy(1)
+                update_rows(mut jobs, true, false)
+                if run_queue(mut jobs, true) { return 0 }
+                Window.busy(0)
+                tell(true, "Queue idle. Select a row for details.")
+            }
+        }
+    }
+}
+
+priv fn run(args: Vec<str>) -> u8 needs { Native, Window, std.sys.Stdio, std.sys.Clock, std.sys.Random } {
+    if args.is_empty() {
+        if std.os.target() is .Windows { return desktop() }
+        return output(HELP)
+    }
+    let command = std.text.ascii_lower_str(args[0])
+    if args.len() == 1 {
+        match command {
+            "--version" | "version" => return output("BloodTelegramDownloader 0.1.0"),
+            "--help" | "-h" | "help" => return output(HELP),
+            "doctor" => return doctor(),
+            "gui" => return desktop(),
+            "configure" | "login" | "logout" => return account(command, false),
+            _ => {},
+        }
+    }
+    if command != "download" || (args.len() != 3 && (args.len() != 4 || args[3] != "--overwrite")) {
+        std.sys.Stdio.eprintln("Invalid arguments. Run BloodTelegramDownloader --help for usage.")
+        return 2
+    }
+    let jobs: Vec<Job> = []
+    let code = enqueue(mut jobs, args[1], args[2], args.len() == 4)
+    if code != 0 { tell(false, explain(code)); return code }
+    let _ = run_queue(mut jobs, false)
+    if jobs[0].code == 0 { return output(jobs[0].path()) }
+    if jobs[0].code == 9 { 1 } else { jobs[0].code }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Native, Window } {
+        Native.signals()
+        run(std.os.args())
+    }
+}
