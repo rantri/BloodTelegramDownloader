@@ -2,9 +2,69 @@
 
 [Documentation](README.md)
 
-The source checkout includes build scripts. GitHub's **Download ZIP** also
-contains source code. To get a runnable app, [build it](#build-from-source)
-or use a [portable package](#use-a-portable-package) from a trusted build.
+For the [v0.1.0 prerelease](https://github.com/rantri/BloodTelegramDownloader/releases/tag/v0.1.0),
+choose the [portable package](#use-a-portable-package) for your system.
+GitHub's **Source code** archives and **Code → Download ZIP** contain the
+files for [building from source](#build-from-source).
+
+## Use a portable package
+
+Download your archive and [SHA256SUMS.txt](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/SHA256SUMS.txt)
+into the same empty folder. Open a terminal there. The commands below check
+the archive before extracting it. If the checksum fails, stop and download
+both files again from the same release.
+
+### Windows 10 or 11 x64
+
+Download the [Windows ZIP](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-windows-x64.zip)
+for the desktop app and CLI. Run in PowerShell.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$archive = 'BloodTelegramDownloader-0.1.0-windows-x64.zip'
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+if ((Get-Content -LiteralPath SHA256SUMS.txt) -notcontains "$hash  $archive") {
+    throw 'Checksum mismatch.'
+} else {
+    Expand-Archive -LiteralPath $archive -DestinationPath BloodTelegramDownloader-0.1.0
+    Set-Location BloodTelegramDownloader-0.1.0
+    ./BloodTelegramDownloader.exe doctor
+}
+```
+
+Open `BloodTelegramDownloader.exe` to use the desktop app. Windows may need
+the [Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+
+### Linux x86-64 with glibc
+
+Download the [Linux tar.gz](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz)
+for the CLI. Run in a shell with GNU `sha256sum` and `tar`.
+
+```sh
+archive=BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  mkdir BloodTelegramDownloader-0.1.0 &&
+  tar -xzf "$archive" -C BloodTelegramDownloader-0.1.0 &&
+  cd BloodTelegramDownloader-0.1.0 &&
+  ./BloodTelegramDownloader doctor
+```
+
+### Check the extracted files
+
+Keep the following files together in a folder only trusted users can modify.
+The app runs without a Blood, .NET, Python or Node.js installation.
+
+| Windows | Linux |
+| --- | --- |
+| `BloodTelegramDownloader.exe` | `BloodTelegramDownloader` |
+| `tdjson.dll` | `libtdjson.so` |
+| `LICENSE` and `licenses/` | `LICENSE` and `licenses/` |
+
+When `doctor` reports `TDLib 1.8.73 ready`, continue to
+[your first download](getting-started.md#2-sign-in-and-save).
+For errors, see [Troubleshooting](troubleshooting.md#check-the-installation).
+
+## Build from source
 
 | System | Available interfaces | Build environment |
 | --- | --- | --- |
@@ -17,8 +77,6 @@ Blood's [system requirements](https://github.com/anomalyco/blood/tree/v0.0.28#re
 list Intel Haswell or AMD Zen or newer for Linux. A Linux executable may
 require the glibc version of its build environment. If you see a missing
 `GLIBC_` version, build on the target system.
-
-## Build from source
 
 Install Git and the tools for your platform. If you already have the pinned
 version of Blood on your `PATH`, skip the compiler download. Keep Blood's
@@ -105,22 +163,6 @@ cd dist
 Both scripts download a platform-specific TDLib archive, verify its SHA-256
 and extract the library. If verification fails, stop and follow the
 [dependency checks](build-and-release.md#dependency-verification).
-
-## Use a portable package
-
-A built package runs without a Blood, .NET, Python or Node.js installation.
-Compare the package's SHA-256 with the trusted builder's checksum before
-extracting it. Use `Get-FileHash -Algorithm SHA256` on Windows or `sha256sum`
-on Linux. Extract into a fresh folder that only trusted users can modify.
-
-| Windows | Linux |
-| --- | --- |
-| `BloodTelegramDownloader.exe` | `BloodTelegramDownloader` |
-| `tdjson.dll` | `libtdjson.so` |
-| `LICENSE` and `licenses/` | `LICENSE` and `licenses/` |
-
-Keep the matching library beside the executable. Windows may also need
-the [Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
 ## Verify and upgrade
 

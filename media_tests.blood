@@ -36,5 +36,6 @@ test "account profile validation and encoded TDLib parameters" {
     let raw = parameters(p, "C:\\A folder\\td")
     let event = std.json.Cursor.new(raw)
     assert (event.str_or("database_directory", "") ?? "") == "C:\\A folder\\td"
+    assert (event.str_or("application_version", "") ?? "") == APP_VERSION
     assert !raw.contains("+12345678")
 }

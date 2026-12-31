@@ -5,9 +5,11 @@ sign-in and a first download on Windows or Linux. If you already use the
 [original C# app](migration-from-csharp.md), start with the differences in
 accounts, saved files and queue behavior.
 
+[Read the v0.1.0 prerelease notes](releases/0.1.0.md)
+
 ## Set up the app
 
-1. [Installation](installation.md) — Check system requirements, build from source or use a portable package, then verify TDLib.
+1. [Installation](installation.md) — Verify and extract the prerelease package or build from source.
 2. [Telegram setup](telegram-setup.md) — Get API credentials, sign in, complete two-step verification and change accounts.
 3. [Account security](security.md) — Find the profile and cache, protect them and revoke access.
 
@@ -27,7 +29,7 @@ accounts, saved files and queue behavior.
 2. [Architecture](architecture.md) traces a post through the queue, TDLib and the final file copy.
 3. [Blood development](blood-development.md) explains the toolchain, ownership, effects and native interfaces.
 4. [Testing](testing.md) covers unit tests, simulated Telegram replies and manual checks.
-5. [Build and release](build-and-release.md) explains dependency checks, CI and packaging for each platform.
+5. [Build and release](build-and-release.md) explains dependency checks, CI, version tags and automated publishing.
 6. [Roadmap](roadmap.md) separates current behavior, test coverage and proposed improvements.
 
 [Back to the project](../README.md)

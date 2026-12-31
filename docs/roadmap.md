@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-## Current behavior in 0.1.0
+## Current behavior in the v0.1.0 prerelease
 
 | Area | Available now | Current limit |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | [CLI](cli-reference.md) | One download per invocation on Windows and Linux x86-64 | One process can use the account at a time. Linux has no desktop window. |
 | [Files](file-naming.md) | English and Hebrew episode naming, collision numbering and optional replacement | TDLib caches the media first, so the final copy needs additional disk space. |
 | [Accounts](security.md) | One local profile per OS user with a separate Telegram session | On Linux the owner-only profile contains credentials in plaintext. |
-| [Distribution](build-and-release.md) | Build scripts for Windows and Linux with verified TDLib archives | Packaging and publishing are manual. |
+| [Distribution](build-and-release.md) | GitHub Actions builds and tests each version tag, then publishes a prerelease with [portable packages](installation.md#use-a-portable-package) and SHA-256 checksums | The prerelease targets Windows x64 and Linux x86-64 with glibc. |
 
 ## What has been checked
 
@@ -34,6 +34,5 @@ These ideas have no scheduled release. Each includes a way to check the result.
 | Show a retry time when Telegram supplies a flood-wait duration | Simulate a wait with a known duration and check that the user sees when to retry. |
 | Offer opt-in queue recovery on Windows | Restart with pending jobs, review them before resubmission and verify that clearing the account removes saved links. |
 | Add Linux desktop keyring support | Check sign-in with the keyring unlocked, locked and unavailable. Make the storage choice visible before saving credentials. |
-| Automate portable release packages | Extract each package on a clean machine, verify its checksum and run `doctor` without installing developer tools. |
 
 For differences from the original application, see [Migration from C#](migration-from-csharp.md).

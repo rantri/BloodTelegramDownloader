@@ -6,30 +6,18 @@ and Linux CLI** to save one post at a time.
 
 [First download](docs/getting-started.md) · [Windows guide](docs/gui-guide.md) · [CLI reference](docs/cli-reference.md) · [All documentation](docs/README.md)
 
-## Build and run
+## Download the v0.1.0 prerelease
 
-Follow the [installation guide](docs/installation.md) to install Blood 0.0.28,
-Clang 16 or later and the platform tools. From the repository root, run the
-commands for your system. The build fetches and verifies TDLib 1.8.73.
+| Platform | Portable package |
+| --- | --- |
+| Windows 10 or 11 x64 | [Windows ZIP](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-windows-x64.zip) |
+| Linux x86-64 with glibc | [Linux tar.gz](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz) |
 
-**Windows 10 or 11 x64** in Developer PowerShell 7.4+
+Download [SHA256SUMS.txt](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/SHA256SUMS.txt)
+alongside your package. Follow the [installation guide](docs/installation.md#use-a-portable-package)
+to verify it, extract it and check TDLib. Keep the executable and library together.
 
-```powershell
-./scripts/build.ps1
-./dist/BloodTelegramDownloader.exe doctor
-./dist/BloodTelegramDownloader.exe gui
-```
-
-**Linux x86-64** with glibc
-
-```sh
-./scripts/build.sh
-./dist/BloodTelegramDownloader doctor
-./dist/BloodTelegramDownloader --help
-```
-
-Keep the executable, TDLib library and licenses in `dist/` together.
-If `doctor` fails, see [Troubleshooting](docs/troubleshooting.md).
+[Release notes](https://github.com/rantri/BloodTelegramDownloader/releases/tag/v0.1.0) · [Build from source](docs/installation.md#build-from-source)
 
 ## Save a video
 
@@ -42,11 +30,11 @@ If `doctor` fails, see [Troubleshooting](docs/troubleshooting.md).
 3. Wait for **Complete** or the final path on the command line. The app
    [numbers duplicate filenames](docs/file-naming.md) by default.
 
-For example, after signing in on Linux, replace the example URL with your own
-and choose an existing directory.
+On Linux, run this command from the app folder after signing in. Substitute
+your own post link and an existing directory.
 
 ```sh
-./dist/BloodTelegramDownloader download 'https://t.me/public_channel/42' "$HOME/Videos"
+./BloodTelegramDownloader download 'https://t.me/public_channel/42' "$HOME/Videos"
 ```
 
 The app uses a separate Telegram session. Windows protects the profile with

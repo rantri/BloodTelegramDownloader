@@ -1,6 +1,10 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -41,6 +45,17 @@ jobs:
           python3 tests/integration.py
           clang-19 -std=c11 -Wall -Wextra -Werror -pthread tests/platform_test.c native/platform.c -o "$RUNNER_TEMP/platform_test"
           "$RUNNER_TEMP/platform_test"
+      - name: Package and test the extracted application
+        run: python3 scripts/package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: release-linux
+          path: build/BloodTelegramDownloader-*-linux-x86_64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
 
   windows:
     runs-on: windows-2025
@@ -79,3 +94,14 @@ jobs:
           $test = Join-Path $env:RUNNER_TEMP window_test.exe
           & $env:BLOOD_CC -std=c11 tests/window_test.c -o $test -luser32 -lgdi32 -lcomctl32 -lshell32 -lole32 -luuid
           & $test
+      - name: Package and test the extracted application
+        run: python scripts/package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: release-windows
+          path: build/BloodTelegramDownloader-*-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true

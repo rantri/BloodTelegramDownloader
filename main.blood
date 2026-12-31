@@ -1,7 +1,10 @@
 namespace downloader
 
+pub const APP_VERSION: str = "0.1.0"
+priv const VERSION_LINE: str = "BloodTelegramDownloader $APP_VERSION"
+
 priv const HELP: str = """
-BloodTelegramDownloader 0.1.0
+$VERSION_LINE
 
   BloodTelegramDownloader configure
   BloodTelegramDownloader login
@@ -182,7 +185,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, Window, std.sys.Stdio, std.sys
     let command = std.text.ascii_lower_str(args[0])
     if args.len() == 1 {
         match command {
-            "--version" | "version" => return output("BloodTelegramDownloader 0.1.0"),
+            "--version" | "version" => return output(VERSION_LINE),
             "--help" | "-h" | "help" => return output(HELP),
             "doctor" => return doctor(),
             "gui" => return desktop(),

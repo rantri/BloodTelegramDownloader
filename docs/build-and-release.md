@@ -43,49 +43,61 @@ digest with the upstream distribution. When upgrading, review the source
 and license changes, update both platform pins, and rerun the
 [test suite](testing.md). Keep the Blood pin in the package and CI aligned.
 
-## Prepare a release candidate
+## Package and test locally
 
-Start from a clean checkout of one commit. Check the version in
-[package.blood](../package.blood), the help and version output in
-[main.blood](../main.blood), and `application_version` in
-[account.blood](../account.blood). The examples use `0.1.0`.
+Run [package.py](../scripts/package.py) after building. It uses only the
+Python 3 standard library. Use `python3 scripts/package.py` on Linux or
+`python scripts/package.py` on Windows.
 
-On Linux, create a tar archive to preserve executable permissions.
+The script reads the version in `package.blood` and packages the executable,
+TDLib, `LICENSE` and the third-party notices from `dist/`. It extracts the
+archive in a temporary directory and runs the extracted executable with
+`--version` and `doctor`. The archive appears in `build/` after those checks
+pass. If the version check fails, compare the package version with
+`APP_VERSION` in [main.blood](../main.blood). The CLI and the TDLib
+[application version](../account.blood) use that constant.
+
+## Publish a prerelease
+
+A new `vX.Y.Z` tag starts the [Release workflow](../.github/workflows/release.yml).
+Every release created this way is marked **Pre-release** and excluded from
+**Latest**. Branch pushes and pull requests run the same build, test and
+package checks without publishing.
+
+1. Update `version` in `package.blood` and `APP_VERSION` in `main.blood`.
+   Use three numeric components without a leading `v`.
+2. Add `docs/releases/X.Y.Z.md`. GitHub displays that file as the release
+   notes. Use absolute links to the tagged revision as in the
+   [0.1.0 notes](releases/0.1.0.md). Update the download links in the
+   project README and [installation guide](installation.md).
+3. Push the changes to `main` and review both jobs in
+   [CI](https://github.com/rantri/BloodTelegramDownloader/actions/workflows/ci.yml).
+   Run the relevant [manual checks](testing.md#optional-manual-checks).
+4. Tag the tested commit and push just that tag. For example, the first
+   prerelease used the following commands from the tested revision.
 
 ```sh
-mkdir -p build
-archive=BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz
-tar -czf "build/$archive" -C dist BloodTelegramDownloader libtdjson.so LICENSE licenses
-(
-  cd build || exit 1
-  sha256sum "$archive" > "$archive.sha256"
-  sha256sum --check "$archive.sha256"
-)
+git tag v0.1.0 HEAD
+git push origin refs/tags/v0.1.0
 ```
 
-On Windows, create a ZIP with the same layout.
+The workflow calls CI on the tagged revision. Packaging rejects a tag that
+differs from the package version. Only the publishing job has write access.
+It downloads both verified archives, generates `SHA256SUMS.txt`, reads the
+release notes from the tested commit and checks that the tag still points
+to that commit. The GitHub CLI uses the workflow's built-in `GITHUB_TOKEN`.
+No Telegram account or personal access token is required.
 
-```powershell
-$ErrorActionPreference = 'Stop'
-New-Item -ItemType Directory -Path build -Force | Out-Null
-$archive = 'build/BloodTelegramDownloader-0.1.0-windows-x64.zip'
-$files = 'dist/BloodTelegramDownloader.exe', 'dist/tdjson.dll', 'dist/LICENSE', 'dist/licenses'
-Compress-Archive -LiteralPath $files -DestinationPath $archive
-$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $(Split-Path -Leaf $archive)" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
-```
+Check the [Releases page](https://github.com/rantri/BloodTelegramDownloader/releases)
+for a Windows ZIP, a Linux tar.gz and the combined checksum file. Follow
+the [installation steps](installation.md#use-a-portable-package) with the
+published files to verify each download.
 
-## Before publishing
+## If publication fails
 
-1. Review the Linux and Windows checks for the candidate commit. GitHub
-   Actions runs on pushes and pull requests. Packaging and publication
-   are manual.
-2. Extract each archive into a fresh folder on the matching platform.
-   Run `--version` and `doctor` there, then complete the relevant
-   [manual checks](testing.md#optional-manual-checks).
-3. Inspect the contents. Include only the executable, its sibling library
-   and license files. Keep test binaries and [account data](security.md)
-   out of the archive.
-4. For an approved release, tag the tested commit as `v<version>` and
-   attach the verified archives and their `.sha256` files to the GitHub
-   release. Document supported platforms, changes and known limitations.
+Review the failing step in [Release runs](https://github.com/rantri/BloodTelegramDownloader/actions/workflows/release.yml).
+For a transient failure, check whether a release or draft already exists
+before rerunning. Inspect any partial draft and its assets. The workflow
+uses `gh release create` and will leave an existing public release intact.
+If a fix needs a new commit, prepare a new version and tag so that existing
+download URLs continue to identify the same files.

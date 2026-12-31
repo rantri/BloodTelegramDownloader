@@ -84,7 +84,7 @@ pub fn parameters(p: Profile, path: str) -> str {
     let key = std.json.encode(p.key)
     let hash = std.json.encode(p.api_hash)
     let id = p.api_id
-    "{\"@type\":\"setTdlibParameters\",\"@extra\":0,\"database_directory\":$dir,\"files_directory\":$dir,\"database_encryption_key\":$key,\"use_file_database\":true,\"use_chat_info_database\":true,\"use_message_database\":false,\"use_secret_chats\":false,\"api_id\":$id,\"api_hash\":$hash,\"system_language_code\":\"en\",\"device_model\":\"BloodTelegramDownloader\",\"application_version\":\"0.1.0\"}"
+    "{\"@type\":\"setTdlibParameters\",\"@extra\":0,\"database_directory\":$dir,\"files_directory\":$dir,\"database_encryption_key\":$key,\"use_file_database\":true,\"use_chat_info_database\":true,\"use_message_database\":false,\"use_secret_chats\":false,\"api_id\":$id,\"api_hash\":$hash,\"system_language_code\":\"en\",\"device_model\":\"BloodTelegramDownloader\",\"application_version\":\"$APP_VERSION\"}"
 }
 
 /// Call with the profile lock held. Destroy the client before releasing it.

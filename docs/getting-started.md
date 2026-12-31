@@ -9,9 +9,9 @@ One link saves one item.
 
 ## 1. Get the app
 
-Follow [Installation](installation.md) to build from source or extract a
-portable package. Open the folder containing the executable and its TDLib
-library. For a local build, this is `dist/`. Run `doctor` there and check for
+[Download and verify the v0.1.0 prerelease](installation.md#use-a-portable-package)
+or [build from source](installation.md#build-from-source). Open the extracted
+app folder or the local build's `dist/` folder. Check that `doctor` prints
 `TDLib 1.8.73 ready`.
 
 Get your API ID and hash from [my.telegram.org/apps](https://my.telegram.org/apps).
