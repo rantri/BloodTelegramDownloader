@@ -63,6 +63,16 @@ sequenceDiagram
     TD-->>App: authorizationStateReady
     App->>TD: getMessageLinkInfo
     TD-->>App: messageLinkInfo
+    opt Missing message and unknown private chat
+        App->>TD: getChats for main list
+        TD-->>App: Chat IDs
+        opt Target absent from main list
+            App->>TD: getChats for archive
+            TD-->>App: Chat IDs
+        end
+        App->>TD: getMessageLinkInfo for the same link
+        TD-->>App: messageLinkInfo
+    end
     App->>App: Validate message and reserve name
     App->>TD: downloadFile
     TD-->>App: updateFile progress
@@ -74,9 +84,18 @@ sequenceDiagram
 ```
 
 The canonical URL ends in `?single`. For message 42, the server ID must
-equal `42 × 2²⁰`. Blood checks `can_be_saved`, media type and size before
-requesting any bytes. `downloadFile` uses `synchronous: true` to defer the
-final reply until the transfer finishes. Sending the request still returns
+equal `42 × 2²⁰`. For a private link, the TDLib chat ID is
+`−1,000,000,000,000 − channel ID`. If the message is missing and TDLib
+does not know the chat, the app requests up to 1,000 chats from
+`chatListMain` with `getChats`, then up to 1,000 from `chatListArchive` if
+needed. It retries `getMessageLinkInfo` once.
+
+Blood checks the exact message ID and, for private links, the returned chat
+ID. It validates the media type, file ID and size and excludes temporary
+and secret media. For an ordinary video, it sends
+`downloadFile` even when `can_be_saved` is false. A refusal stops the job
+with code `4`. The request uses `synchronous: true` to defer the final
+reply until the transfer finishes. Sending the request still returns
 immediately, so the event loop can process progress and cancellation.
 
 ## Queue lifecycle

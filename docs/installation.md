@@ -2,32 +2,32 @@
 
 [Documentation](README.md)
 
-For the [v0.1.0 prerelease](https://github.com/rantri/BloodTelegramDownloader/releases/tag/v0.1.0),
+For the [v0.1.1 prerelease](https://github.com/rantri/BloodTelegramDownloader/releases/tag/v0.1.1),
 choose the [portable package](#use-a-portable-package) for your system.
 GitHub's **Source code** archives and **Code → Download ZIP** contain the
 files for [building from source](#build-from-source).
 
 ## Use a portable package
 
-Download your archive and [SHA256SUMS.txt](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/SHA256SUMS.txt)
+Download your archive and [SHA256SUMS.txt](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.1/SHA256SUMS.txt)
 into the same empty folder. Open a terminal there. The commands below check
 the archive before extracting it. If the checksum fails, stop and download
 both files again from the same release.
 
 ### Windows 10 or 11 x64
 
-Download the [Windows ZIP](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-windows-x64.zip)
+Download the [Windows ZIP](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.1/BloodTelegramDownloader-0.1.1-windows-x64.zip)
 for the desktop app and CLI. Run in PowerShell.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$archive = 'BloodTelegramDownloader-0.1.0-windows-x64.zip'
+$archive = 'BloodTelegramDownloader-0.1.1-windows-x64.zip'
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 if ((Get-Content -LiteralPath SHA256SUMS.txt) -notcontains "$hash  $archive") {
     throw 'Checksum mismatch.'
 } else {
-    Expand-Archive -LiteralPath $archive -DestinationPath BloodTelegramDownloader-0.1.0
-    Set-Location BloodTelegramDownloader-0.1.0
+    Expand-Archive -LiteralPath $archive -DestinationPath BloodTelegramDownloader-0.1.1
+    Set-Location BloodTelegramDownloader-0.1.1
     ./BloodTelegramDownloader.exe doctor
 }
 ```
@@ -37,15 +37,15 @@ the [Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.
 
 ### Linux x86-64 with glibc
 
-Download the [Linux tar.gz](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz)
+Download the [Linux tar.gz](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.1/BloodTelegramDownloader-0.1.1-linux-x86_64.tar.gz)
 for the CLI. Run in a shell with GNU `sha256sum` and `tar`.
 
 ```sh
-archive=BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz
+archive=BloodTelegramDownloader-0.1.1-linux-x86_64.tar.gz
 sha256sum --check --ignore-missing SHA256SUMS.txt &&
-  mkdir BloodTelegramDownloader-0.1.0 &&
-  tar -xzf "$archive" -C BloodTelegramDownloader-0.1.0 &&
-  cd BloodTelegramDownloader-0.1.0 &&
+  mkdir BloodTelegramDownloader-0.1.1 &&
+  tar -xzf "$archive" -C BloodTelegramDownloader-0.1.1 &&
+  cd BloodTelegramDownloader-0.1.1 &&
   ./BloodTelegramDownloader doctor
 ```
 
@@ -168,7 +168,7 @@ and extract the library. If verification fails, stop and follow the
 
 Run `./BloodTelegramDownloader.exe doctor` on Windows or
 `./BloodTelegramDownloader doctor` on Linux from the app folder.
-Expect `TDLib 1.8.73 ready` for version 0.1.0. This is an offline check.
+Expect `TDLib 1.8.73 ready` for version 0.1.1. This is an offline check.
 If it fails, see [Troubleshooting](troubleshooting.md#check-the-installation).
 Once it passes, continue to [your first download](getting-started.md#2-sign-in-and-save).
 

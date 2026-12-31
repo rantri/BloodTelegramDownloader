@@ -6,18 +6,18 @@ and Linux CLI** to save one post at a time.
 
 [First download](docs/getting-started.md) · [Windows guide](docs/gui-guide.md) · [CLI reference](docs/cli-reference.md) · [All documentation](docs/README.md)
 
-## Download the v0.1.0 prerelease
+## Download the v0.1.1 prerelease
 
 | Platform | Portable package |
 | --- | --- |
-| Windows 10 or 11 x64 | [Windows ZIP](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-windows-x64.zip) |
-| Linux x86-64 with glibc | [Linux tar.gz](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/BloodTelegramDownloader-0.1.0-linux-x86_64.tar.gz) |
+| Windows 10 or 11 x64 | [Windows ZIP](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.1/BloodTelegramDownloader-0.1.1-windows-x64.zip) |
+| Linux x86-64 with glibc | [Linux tar.gz](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.1/BloodTelegramDownloader-0.1.1-linux-x86_64.tar.gz) |
 
-Download [SHA256SUMS.txt](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.0/SHA256SUMS.txt)
+Download [SHA256SUMS.txt](https://github.com/rantri/BloodTelegramDownloader/releases/download/v0.1.1/SHA256SUMS.txt)
 alongside your package. Follow the [installation guide](docs/installation.md#use-a-portable-package)
 to verify it, extract it and check TDLib. Keep the executable and library together.
 
-[Release notes](https://github.com/rantri/BloodTelegramDownloader/releases/tag/v0.1.0) · [Build from source](docs/installation.md#build-from-source)
+[Release notes](https://github.com/rantri/BloodTelegramDownloader/releases/tag/v0.1.1) · [Build from source](docs/installation.md#build-from-source)
 
 ## Save a video
 

@@ -30,8 +30,12 @@ protection against offline access to the disk.
 
 ## What a download leaves behind
 
-Save only videos you have permission to download. The app checks the linked
-message and Telegram's permission to save it. TDLib caches the media locally.
+Save only videos you have permission to download. The app can request ordinary
+videos when Telegram Desktop disables **Save As**. It stops if Telegram refuses
+the transfer and excludes temporary and secret media. For a missing private
+post, TDLib may load the signed-in account's [chat lists](downloading.md#check-whether-the-post-can-be-saved).
+
+TDLib caches downloaded media locally.
 The app copies the data to a temporary `.partial` file in your chosen folder,
 checks the byte count, flushes the file and moves it into place. Open files
 only from sources you trust.

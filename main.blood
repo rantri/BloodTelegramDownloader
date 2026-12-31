@@ -1,6 +1,6 @@
 namespace downloader
 
-pub const APP_VERSION: str = "0.1.0"
+pub const APP_VERSION: str = "0.1.1"
 priv const VERSION_LINE: str = "BloodTelegramDownloader $APP_VERSION"
 
 priv const HELP: str = """

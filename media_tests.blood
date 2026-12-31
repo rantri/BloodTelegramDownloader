@@ -1,13 +1,31 @@
 namespace downloader
 
-test "exact message with a video document" {
-    let json = r#"{"message":{"id":44040192,"can_be_saved":true,"content":{"@type":"messageDocument","document":{"file_name":"video.mp4","mime_type":"video/mp4","document":{"id":23,"size":765}},"caption":{"text":"Show 1x2"}}}}"#
-    let event = std.json.Cursor.new(json)
-    assert video(event, 42) == .Some(Video { id: 23, size: 765, name: "Show.S01E02.mp4" })
-    assert video(event, 43).is_none()
-    for bad in [json.replace("video/mp4", "text/plain"), json.replace("true", "false"),
-        json.replace("765", "0"), json.replace("44040192", "44040193"), "{}", "not JSON"] {
-        assert video(std.json.Cursor.new(bad), 42).is_none()
+test "exact private video document is selected even when desktop saving is disabled" {
+    let .Some(post) = parse_post("https://t.me/c/3700000001/42") else { assert false; return }
+    let json = r#"{"chat_id":-1003700000001,"message":{"id":44040192,"chat_id":-1003700000001,"can_be_saved":false,"content":{"@type":"messageDocument","document":{"file_name":"video.mp4","mime_type":"video/mp4","document":{"id":23,"size":765}},"caption":{"text":"Show 1x2"}}}}"#
+    let expected = Video { id: 23, size: 765, name: "Show.S01E02.mp4" }
+    assert video(std.json.Cursor.new(json), post)? == expected
+    assert video(std.json.Cursor.new(json.replace("false", "true")), post)? == expected
+    for bad in [json.replace("44040192", "44040193"), json.replace("44040192", "45088768"),
+        json.replace("-1003700000001", "-1003700000002")] {
+        assert (try video(std.json.Cursor.new(bad), post)) == .Err(PostIssue.Mismatch)
+    }
+    let text = json.replace("video/mp4", "text/plain")
+    assert (try video(std.json.Cursor.new(text), post)) == .Err(PostIssue.Unsupported)
+    let empty = json.replace("765", "0")
+    assert (try video(std.json.Cursor.new(empty), post)) == .Err(PostIssue.InvalidFile)
+    for missing in ["{}", "not JSON", r#"{"message":null}"#] {
+        assert (try video(std.json.Cursor.new(missing), post)) == .Err(PostIssue.Missing)
+    }
+}
+
+test "secret and disappearing media remain excluded" {
+    let .Some(post) = parse_post("https://t.me/example/42") else { assert false; return }
+    let json = r#"{"message":{"id":44040192,"content":{"@type":"messageVideo","is_secret":false,"video":{"video":{"id":23,"size":765}}}}}"#
+    for temporary in [json.replace("false", "true"), json.replace("{\"id\":44040192", "{\"id\":44040192,\"self_destruct_type\":{}"),
+        json.replace("{\"id\":44040192", "{\"id\":44040192,\"self_destruct_in\":1.0"),
+        json.replace("{\"id\":44040192", "{\"id\":44040192,\"ephemeral_content\":{}")] {
+        assert (try video(std.json.Cursor.new(temporary), post)) == .Err(PostIssue.Temporary)
     }
 }
 

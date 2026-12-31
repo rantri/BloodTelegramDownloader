@@ -5,7 +5,7 @@ sign-in and a first download on Windows or Linux. If you already use the
 [original C# app](migration-from-csharp.md), start with the differences in
 accounts, saved files and queue behavior.
 
-[Read the v0.1.0 prerelease notes](releases/0.1.0.md)
+Prerelease notes for [v0.1.1](releases/0.1.1.md) and [v0.1.0](releases/0.1.0.md)
 
 ## Set up the app
 

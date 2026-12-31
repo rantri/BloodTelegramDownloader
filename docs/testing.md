@@ -22,7 +22,7 @@ suite before submitting a change.
 | Test file | What it checks |
 | --- | --- |
 | [links_tests.blood](../links_tests.blood) | Direct, private and topic URLs, unsupported hosts, queries and numeric bounds |
-| [media_tests.blood](../media_tests.blood) | Exact message ID, save permission, video metadata, completion, account validation and JSON encoding |
+| [media_tests.blood](../media_tests.blood) | Exact message ID, media restrictions, video metadata, completion, account validation and JSON encoding |
 | [names_tests.blood](../names_tests.blood) | Episode patterns, Unicode, ambiguous names and generated hostile inputs |
 | [queue_tests.blood](../queue_tests.blood) | Three active jobs, FIFO order, retry, path conflicts and progress for shared files |
 
@@ -47,9 +47,12 @@ failed replacements, cancellation and local logout.
 
 To reproduce a bad Telegram reply, change one field in a synthetic
 `message()` result. Pass the result as `reply` to `run` with the expected
-[exit code](cli-reference.md). For a rejected message, check the request
-trace ends at `getMessageLinkInfo`. The fake sends `SIGINT` during
-`downloadFile` for the cancellation case.
+[exit code](cli-reference.md). Inspect the request trace to distinguish a
+rejected post from a refused transfer. Temporary media should never reach
+`downloadFile`. A regular video with `can_be_saved` set to false should
+reach it. For an unknown private chat, check the `getChats` requests and
+the single repeated lookup. The fake sends `SIGINT` during `downloadFile`
+for the cancellation case.
 
 [The C test](../tests/platform_test.c) checks directory permissions, locking
 across processes, symlink handling, exact byte counts and cancellation

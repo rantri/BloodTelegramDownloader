@@ -28,7 +28,7 @@ app.** Each app maintains its own Telegram session and account files.
 | Platforms | Windows x64 desktop and CLI | Windows x64 desktop and CLI, plus a Linux x86-64 CLI with glibc |
 | Distribution | Single executable with bundled .NET runtime | Native executable with sibling `tdjson.dll` or `libtdjson.so` |
 | Telegram client | WTelegramClient | TDLib through its JSON API |
-| Protected posts | Attempts retrieval when desktop saving is disabled | Requires TDLib to explicitly allow saving. An unsavable post returns code `4` before file transfer |
+| Desktop **Save As** disabled | Requests the video using your account | Also attempts an ordinary video download using your signed-in account. A Telegram refusal returns code `4`. |
 | Media detection | Video MIME type or Telegram video attribute | Video messages, plus documents and animations with a `video/` MIME type |
 | Disk space | Streams to a temporary file in the destination | TDLib caches the video first. Allow space for the cache and destination copy |
 | Long names | Limit of 180 UTF-16 code units | Limit of 180 UTF-8 bytes before collision numbering. Long Hebrew or other multibyte titles may be shorter |
@@ -47,8 +47,8 @@ folder. Update older scripts that pass a full filename. Standard output still
 contains the completed absolute path, and progress goes to standard error.
 Use the returned path to account for [name changes and collisions](file-naming.md).
 The numeric [exit codes](cli-reference.md#exit-codes) carry over from 2.0.
-Handle code `4` for posts where Telegram disallows saving, even if the same
-account can view the video.
+For code `4`, read the [error message](troubleshooting.md#link-or-post-rejected)
+to distinguish a missing post, an unsuitable video or a refused transfer.
 
 The [Windows desktop queue](gui-guide.md) still runs up to three jobs and
 keeps retries on separate rows. Finish active work in the old app before

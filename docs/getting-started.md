@@ -9,7 +9,7 @@ One link saves one item.
 
 ## 1. Get the app
 
-[Download and verify the v0.1.0 prerelease](installation.md#use-a-portable-package)
+[Download and verify the v0.1.1 prerelease](installation.md#use-a-portable-package)
 or [build from source](installation.md#build-from-source). Open the extracted
 app folder or the local build's `dist/` folder. Check that `doctor` prints
 `TDLib 1.8.73 ready`.

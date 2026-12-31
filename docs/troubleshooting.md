@@ -64,11 +64,22 @@ Use `t.me` or `telegram.me` and quote the link and folder separately.
 Invitation links, comment links and URL fragments are unsupported.
 See [supported link examples](downloading.md).
 
-If you see **Post unavailable, inaccessible, or missing a downloadable video**
-(exit 4), open the same post in Telegram with the same account. Check that
-the exact linked item contains a video, especially in an album. Private
-posts require access. Telegram must allow saving. Documents and animations
-also need a `video/` media type.
+For exit `4`, read the reason on stderr or select the failed queue row.
+The same code covers several different problems.
+
+| Error message | What to check |
+| --- | --- |
+| Post not found. | Open the link in Telegram with the same account. A deleted message or lost channel access can prevent lookup. |
+| Telegram returned a different post. | Copy the link again from the exact video, especially in an album. |
+| This post does not contain a supported video. | Choose a video message, or a document or animation with a `video/` MIME type. |
+| Secret or disappearing media is unsupported. | These items are excluded. Ask the owner for a regular video they permit you to save. |
+| Telegram did not return a valid video file ID and size. | Telegram must return a valid file ID and a known positive size. |
+| Telegram denied access to this post or file. | Stop retrying and ask the owner for an authorized copy. |
+
+If a private chat is unknown to the session, the app can [check the chat
+lists and retry the lookup](downloading.md#check-whether-the-post-can-be-saved)
+once. This cannot grant access. A disabled **Save As** in Telegram Desktop
+alone does not predict whether Telegram will deliver an ordinary video.
 
 ## Storage or file size error
 

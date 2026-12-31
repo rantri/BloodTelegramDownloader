@@ -45,6 +45,7 @@ when a slot opens.
 | --- | --- |
 | Queued | The app is opening the session or waiting for an available slot. |
 | Resolving | Telegram is looking up the message. The app checks the video and chooses its name. |
+| Finding private channel | The app checks your main and archived chat lists as needed, then retries the [private link](downloading.md#check-whether-the-post-can-be-saved) once. |
 | Downloading | The percentage and byte counts show the transfer to the local cache. |
 | Saving | The app copies one video at a time into the destination. Other completed transfers wait here, even at 100%. |
 | Complete | The file is ready. Select the row for the final path, including any collision number. |

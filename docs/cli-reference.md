@@ -27,7 +27,7 @@ values at the prompts. See [Telegram setup](telegram-setup.md).
 ## Download arguments
 
 1. **`<post-link>`** is a [direct HTTPS link](downloading.md#choose-a-link)
-   to a specific message your account can open and save. The CLI accepts
+   to a specific message your account can access. The CLI accepts
    one link per invocation.
 2. **`<existing-folder>`** is a writable directory. Relative paths start
    in your current working directory. The app [chooses the filename](file-naming.md).
@@ -58,7 +58,9 @@ For parallel downloads use the [Windows queue](gui-guide.md).
 ## Use the saved path in a script
 
 A successful download prints the absolute path and a newline to **stdout**.
-Progress and errors go to **stderr**. Keep these streams separate and check
+Progress and errors go to **stderr**. For private links, **Finding private
+channel** means the app is checking your [chat lists](downloading.md#check-whether-the-post-can-be-saved)
+before it retries the lookup. Keep these streams separate and check
 the exit code before using the path. Both examples assume `$HOME/Videos` already exists.
 Avoid logging private links and filenames.
 
@@ -94,7 +96,7 @@ fi
 | `1` | Runtime, dependency or output failure, or `gui` on Linux | Check the platform, run `doctor` and verify the output stream. |
 | `2` | Invalid command, arguments, link or setup input | Check the argument order, link and account fields. |
 | `3` | Profile or sign-in needed, rejected or already configured | Run `login` if configured. Otherwise run `configure` first. |
-| `4` | Missing, inaccessible, protected or unsuitable post | Check the exact message, video type and permission to save. |
+| `4` | Missing or mismatched message, unsupported or temporary media, invalid file metadata, or Telegram refusal | Read the [specific reason](troubleshooting.md#link-or-post-rejected) on stderr. |
 | `5` | Storage, destination, conflicting replacement or file size error | Check folder access, free space and any competing job. |
 | `6` | Telegram rate limit, timeout or service error | Check connectivity and wait before retrying. |
 | `7` | Another operation holds the account lock | Wait for it to finish. Check the Windows tray. |

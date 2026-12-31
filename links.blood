@@ -6,6 +6,7 @@ namespace downloader
 pub struct Post {
     original: str
     url: str
+    chat_id: i64
     message: u64
 }
 
@@ -50,9 +51,13 @@ pub fn parse_post(input: str) -> Option<Post> {
     let private_channel = parts[1] == "c"
     let base = if private_channel { 3u64 } else { 2u64 }
     if parts.len() != base + 1 && parts.len() != base + 2 { return .None }
+    let chat_id = 0i64
     let channel = if private_channel {
-        let id = positive(parts[2], 9223372036854775807)
-        if id == 0 { return .None }
+        // TDLib ChannelId.h reserves a gap for secret chats. Its DialogId
+        // subtracts the numeric channel ID from -10^12, even for short IDs.
+        let id = positive(parts[2], 2999999999999)
+        if id == 0 || (id >= 997852516352 && id <= 1002147483648) { return .None }
+        chat_id = -1000000000000i64 - id.to_i64()
         "c/$id"
     } else {
         if !username(parts[1]) { return .None }
@@ -61,5 +66,5 @@ pub fn parse_post(input: str) -> Option<Post> {
     if parts.len() == base + 2 && positive(parts[base], 2147483647) == 0 { return .None }
     let message = positive(parts[parts.len() - 1], 2147483647)
     if message == 0 { return .None }
-    .Some(Post { original: text, url: "https://t.me/$channel/$message?single", message })
+    .Some(Post { original: text, url: "https://t.me/$channel/$message?single", chat_id, message })
 }

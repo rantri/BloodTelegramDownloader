@@ -8,8 +8,9 @@
 #include <time.h>
 
 static const char *pending;
+static int looked_up;
 
-void *td_json_client_create(void) { return &pending; }
+void *td_json_client_create(void) { looked_up = 0; return &pending; }
 void td_json_client_destroy(void *client) { (void)client; pending = NULL; }
 
 const char *td_json_client_execute(void *client, const char *request) {
@@ -46,18 +47,26 @@ void td_json_client_send(void *client, const char *request) {
         return;
     }
     int lookup = strstr(request, "\"getMessageLinkInfo\"") != NULL;
-    if (!lookup && !strstr(request, "\"downloadFile\"")) return;
+    int chats = strstr(request, "\"getChats\"") != NULL;
+    if (!lookup && !chats && !strstr(request, "\"downloadFile\"")) return;
 
-    // Record only link and file requests, never account parameters.
+    // Record only synthetic post, chat list and file requests, never account parameters.
     FILE *trace = fopen(getenv("FAKE_TRACE"), "a");
     if (!trace || fprintf(trace, "%s\n", request) < 0 || fclose(trace)) abort();
 
-    // Interrupt exactly when the client starts the transfer, without a timing race.
-    if (!lookup && getenv("FAKE_CANCEL")) {
+    if (lookup) {
+        pending = getenv(looked_up ? "FAKE_RETRY" : "FAKE_MESSAGE");
+        looked_up = 1;
+    } else if (chats) {
+        pending = getenv(strstr(request, "\"chatListArchive\"") ? "FAKE_ARCHIVE" : "FAKE_MAIN");
+    } else if (getenv("FAKE_CANCEL")) {
+        // Interrupt exactly when the client starts the transfer, without a timing race.
         raise(SIGINT);
         return;
+    } else {
+        pending = getenv("FAKE_FILE");
     }
-    pending = getenv(lookup ? "FAKE_MESSAGE" : "FAKE_FILE");
+    if (!pending) abort();
 }
 
 const char *td_json_client_receive(void *client, double timeout) {

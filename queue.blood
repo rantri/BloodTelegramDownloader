@@ -3,11 +3,16 @@ namespace downloader
 @derive(Eq, Show, Copy)
 pub enum Stage { Queued, Resolving, Downloading, Staged, Saving, Cancelling, Ended }
 
+@derive(Eq, Show, Copy)
+pub enum Lookup { Direct, MainChats, ArchivedChats, Retry }
+
 pub struct Job {
     post: Post
     folder: str
     overwrite: bool
     stage: Stage
+    lookup: Lookup
+    issue: Option<PostIssue>
     code: u8
     file: u64
     name: str
@@ -20,7 +25,8 @@ pub struct Job {
 }
 
 pub fn Job.new(post: Post, folder: str, overwrite: bool) -> Job {
-    Job { post: post.clone(), folder: folder.clone(), overwrite, stage: .Queued, code: 0,
+    Job { post: post.clone(), folder: folder.clone(), overwrite, stage: .Queued,
+        lookup: .Direct, issue: .None, code: 0,
         file: 0, name: "", size: 0, received: 0, source: "", number: 1, changed: 0, dirty: true }
 }
 
@@ -32,13 +38,20 @@ pub fn Job.path(job: Job) -> str {
 pub fn Job.status(job: Job) -> str {
     match job.stage {
         .Queued => "Queued",
-        .Resolving => "Resolving",
+        .Resolving => match job.lookup {
+            .MainChats | .ArchivedChats => "Finding private channel",
+            _ => "Resolving",
+        },
         .Downloading => "Downloading",
         .Staged | .Saving => "Saving",
         .Cancelling => "Cancelling",
         .Ended => match job.code {
             0 => "Complete",
             130 => "Cancelled",
+            4 => match job.issue {
+                .Some(issue) => "Failed: ${issue.description()}",
+                .None => "Failed: ${explain(4)}",
+            },
             _ => "Failed: ${explain(job.code)}",
         },
     }
@@ -48,6 +61,11 @@ pub fn Job.finish(mut job: Job, code: u8) {
     job.stage = .Ended
     job.code = code
     job.dirty = true
+}
+
+priv fn Job.reject(mut job: Job, issue: PostIssue) {
+    job.issue = .Some(issue)
+    job.finish(4)
 }
 
 pub fn Job.retry(job: Job) -> Option<Job> {
@@ -77,15 +95,41 @@ pub fn next_job(jobs: Vec<Job>) -> Option<u64> {
     if running < 3 && next < jobs.len() { .Some(next) } else { .None }
 }
 
+priv fn request_post(post: Post, id: u64) needs { Native } {
+    let url = std.json.encode(post.url)
+    send("{\"@type\":\"getMessageLinkInfo\",\"url\":$url,\"@extra\":$id}")
+}
+
 pub fn start_jobs(mut jobs: Vec<Job>, now: u64) needs { Native } {
     loop {
         let .Some(i) = next_job(jobs) else { break }
-        let url = std.json.encode(jobs[i].post.url)
         jobs[i].stage = .Resolving
         jobs[i].changed = now
         jobs[i].dirty = true
-        send("{\"@type\":\"getMessageLinkInfo\",\"url\":$url,\"@extra\":${i + 1}}")
+        request_post(jobs[i].post, i + 1)
     }
+}
+
+priv fn contains_chat(event: std.json.Cursor, target: i64) -> bool {
+    let ids = event.field("chat_ids") ?? return false
+    while (ids.next_elem() ?? .None) is .Some(item) {
+        if (item.as_i64() ?? 0) == target { return true }
+    }
+    false
+}
+
+/// A fresh TDLib session may lack a private channel's access hash. Load
+/// each chat list at most once, then resolve the original link once more.
+priv fn Job.lookup_next(mut job: Job, step: Lookup, id: u64, now: u64) needs { Native } {
+    job.lookup = step
+    job.changed = now
+    job.dirty = true
+    if step == .Retry {
+        request_post(job.post, id)
+        return
+    }
+    let list = if step == .MainChats { "chatListMain" } else { "chatListArchive" }
+    send("{\"@type\":\"getChats\",\"chat_list\":{\"@type\":\"$list\"},\"limit\":1000,\"@extra\":$id}")
 }
 
 priv fn another_user(jobs: Vec<Job>, index: u64) -> bool {
@@ -160,12 +204,41 @@ pub fn handle_reply(mut jobs: Vec<Job>, event: std.json.Cursor, now: u64) needs 
     let i = id - 1
     let stage = jobs[i].stage
     if stage != .Resolving && stage != .Downloading { return }
+    let lookup = jobs[i].lookup
+    let listing = stage == .Resolving && (lookup == .MainChats || lookup == .ArchivedChats)
     if kind == "error" {
-        jobs[i].finish(telegram_error(event, if stage == .Resolving { 4 } else { 6 }))
+        let code = event.i64_or("code", 0) ?? 0
+        let reason = event.str_or("message", "") ?? ""
+        let failure = telegram_error(event, if stage == .Resolving && !listing { 4 } else { 6 })
+        if code == 403 || reason == "CHANNEL_PRIVATE" || reason == "CHAT_FORWARDS_RESTRICTED" {
+            jobs[i].reject(.Denied)
+        } else if failure == 4 || code == 404 {
+            jobs[i].reject(.Missing)
+        } else {
+            jobs[i].finish(failure)
+        }
+        return
+    }
+    if listing {
+        if kind != "chats" { return }
+        let next: Lookup = if lookup == .MainChats && !contains_chat(event, jobs[i].post.chat_id) {
+            .ArchivedChats
+        } else { .Retry }
+        jobs[i].lookup_next(next, id, now)
         return
     }
     if stage == .Resolving && kind == "messageLinkInfo" {
-        let .Some(v) = video(event, jobs[i].post.message) else { jobs[i].finish(4); return }
+        let v = video(event, jobs[i].post) catch {
+            issue => {
+                if issue == PostIssue.Missing && lookup == .Direct && jobs[i].post.chat_id != 0 &&
+                    (event.i64_or("chat_id", 0) ?? -1) == 0 {
+                    jobs[i].lookup_next(.MainChats, id, now)
+                } else {
+                    jobs[i].reject(issue)
+                }
+                return
+            },
+        }
         jobs[i].name = v.name.clone()
         if !reserve(mut jobs, i) { jobs[i].finish(5); return }
         jobs[i].file = v.id

@@ -62,8 +62,8 @@ and [naming](file-naming.md) independent of those services so a test can
 call the functions directly.
 
 Fallible operations use `fails`. Use `?` to propagate a failure or `??`
-to supply a fallback. For example, [media.blood](../media.blood) uses
-`event.field("message") ?? return .None` to reject incomplete replies.
+to supply a fallback. For example, [links.blood](../links.blood) uses
+`std.url.parse_view(text) ?? return .None` to reject malformed URLs.
 `defer` runs cleanup in reverse order on a normal return or propagated
 failure. In `run_queue` this closes the client before unlocking the account.
 

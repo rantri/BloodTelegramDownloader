@@ -29,8 +29,9 @@ returned message 42. A timestamp does not trim the video.
   letters, digits or underscores. The parser reserves `joinchat`, `addstickers`,
   `addemoji`, `share`, `proxy` and `socks`.
 - Message and topic IDs must be positive decimal integers up to 2,147,483,647.
-  The private channel ID after `/c/` must be positive and at most
-  9,223,372,036,854,775,807. Use the digits from the link without a `-100` prefix.
+  TDLib 1.8.73 accepts private channel IDs after `/c/` in the ranges
+  1–997,852,516,351 and 1,002,147,483,649–2,999,999,999,999.
+  Use the digits from the link without separators or a `-100` prefix.
 - Invitation links, comments such as `?comment=23`, fragments, embedded
   credentials, extra path segments and trailing slashes fail validation.
   The input limit is 4,096 UTF-8 bytes.
@@ -46,7 +47,7 @@ fails before the app connects to Telegram.
 - In the [Windows app](gui-guide.md), paste the link, choose the folder
   and select **Add download**. Up to three jobs run together.
 - The [command line](cli-reference.md) handles one link per invocation.
-  To try it in PowerShell, open the Windows `dist` directory and run
+  To try it in PowerShell, open the Windows app folder and run
 
   ```powershell
   ./BloodTelegramDownloader.exe download 'https://t.me/public_channel/42' "$HOME/Videos"
@@ -58,16 +59,22 @@ fails before the app connects to Telegram.
 
 ## Check whether the post can be saved
 
-Private posts require access through your signed-in account. **Viewing a post
-does not guarantee permission to save it.** If Telegram's TDLib reports
-`can_be_saved` as false or omits it, the app stops before requesting the file.
-The CLI returns code `4`. This also covers a missing or mismatched message,
-unsupported media and a file with no known positive size.
+For a private post, your signed-in account must already have access. If TDLib
+cannot find the post and does not know the chat, the app checks your main
+and, if needed, archived chat lists, then retries the link once. It checks
+up to 1,000 chats per list. During this step you may see **Finding private
+channel**. This can help a new session find a private channel.
 
 The [media checks](../media.blood) accept Telegram video messages, plus
 documents and animations with a MIME type beginning with `video/`. A filename
-ending in `.mp4` alone cannot qualify a document. The [integration test](../tests/integration.py)
-checks that a protected post triggers only a lookup.
+ending in `.mp4` alone cannot qualify a document. Secret, self-destructing and
+other temporary media are excluded.
+
+Even if Telegram Desktop disables **Save As**, the app can request an ordinary
+video through your signed-in TDLib session. **Save only videos you have
+permission to download.** Telegram can still refuse the transfer. In that case
+the job stops and the CLI returns `4`. See [post errors](troubleshooting.md#link-or-post-rejected)
+for the reason and next steps.
 
 ## Wait for the save to finish
 

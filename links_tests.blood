@@ -2,11 +2,11 @@ namespace downloader
 
 test "canonicalize direct public, private, and topic post links" {
     for link in ["https://t.me/c/9000000001/42", "https://t.me/c/9000000001/7/42?single"] {
-        assert parse_post(link) == .Some(Post { original: link.trim(), url: "https://t.me/c/9000000001/42?single", message: 42 })
+        assert parse_post(link) == .Some(Post { original: link.trim(), url: "https://t.me/c/9000000001/42?single", chat_id: -1009000000001, message: 42 })
     }
     for link in ["https://t.me/public_channel/42", " https://telegram.me/public_channel/7/42?t=10 ",
         "HTTPS://T.ME:443/public_channel/42?single&t=8"] {
-        assert parse_post(link) == .Some(Post { original: link.trim(), url: "https://t.me/public_channel/42?single", message: 42 })
+        assert parse_post(link) == .Some(Post { original: link.trim(), url: "https://t.me/public_channel/42?single", chat_id: 0, message: 42 })
     }
 }
 
@@ -20,6 +20,17 @@ test "reject unrelated origins, non-post links, bad identifiers and comments" {
         "https://t.me/channel/1#fragment", "https://t.me/channel/1/2/3", "https://t.me/c/123/1/",
         "https://t.me/channel//1", "https://t.me//channel/1", "https://t.me/xx/1",
         "https://t.me/channel/../42", "https://t.me/channel/0/1", "https://t.me/channel/+1"] {
+        assert parse_post(link).is_none()
+    }
+}
+
+test "private links use TDLib signed chat IDs without a 32-bit truncation" {
+    for link in ["https://t.me/c/17/42", "https://t.me/c/3700000001/42"] {
+        let .Some(post) = parse_post(link) else { assert false; return }
+        assert post.chat_id == if link.contains("/17/") { -1000000000017 } else { -1003700000001 }
+    }
+    for link in ["https://t.me/c/997852516352/42", "https://t.me/c/1002147483648/42",
+        "https://t.me/c/3000000000000/42"] {
         assert parse_post(link).is_none()
     }
 }
